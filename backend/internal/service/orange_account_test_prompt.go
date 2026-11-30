@@ -87,21 +87,18 @@ func orangeRequestTestPrompt(c *gin.Context) string {
 
 // orangeSetTestPromptText 把自定义提示词写入 payload 的指定 JSON 位置。
 // 提示词按 json.Marshal 的转义写入，与改造前「在构造函数里内联写入」逐字节一致；
-// 提示词留空时原样返回 body，payload 与上游逐字节一致。
+// 提示词留空且未设置 IQ 推理档位时原样返回 body；IQ 请求仍可独立覆盖推理参数。
 func orangeSetTestPromptText(c *gin.Context, body []byte, path string) []byte {
 	prompt := orangeRequestTestPrompt(c)
-	if strings.TrimSpace(prompt) == "" {
-		return body
+	if strings.TrimSpace(prompt) != "" {
+		encoded, err := json.Marshal(prompt)
+		if err == nil {
+			if updated, setErr := sjson.SetRawBytes(body, path, encoded); setErr == nil {
+				body = updated
+			}
+		}
 	}
-	encoded, err := json.Marshal(prompt)
-	if err != nil {
-		return body
-	}
-	updated, err := sjson.SetRawBytes(body, path, encoded)
-	if err != nil {
-		return body
-	}
-	return updated
+	return orangeIQApplyEffort(c, body)
 }
 
 // orangeSetClaudeTestPrompt 注入 Claude / Bedrock 形状测试 payload 的对话文本。

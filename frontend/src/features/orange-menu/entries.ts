@@ -28,6 +28,7 @@ type Translate = (key: string) => string
 
 /** 费用计算器入口图标（复用 Icon 组件内置的 calculator 字形）。 */
 export const OrangeCalculatorIcon = { render: () => h(Icon, { name: 'calculator' }) }
+export const OrangeIQBrainIcon = { render: () => h(Icon, { name: 'brain' }) }
 
 /**
  * 侧栏 Orange 菜单装配。
@@ -61,6 +62,11 @@ export function useOrangeSidebarMenu() {
         path: '/admin/fee-calculator',
         label: t('rateCalculator.navLabel'),
         icon: OrangeCalculatorIcon
+      },
+      {
+        path: '/admin/iq-test',
+        label: t('orangeIQTest.navLabel'),
+        icon: OrangeIQBrainIcon
       }
     ]
   }

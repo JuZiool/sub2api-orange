@@ -318,3 +318,80 @@ export async function updateOrangeGroupUpstreamRate(
     )
   }
 }
+
+export interface OrangeIQModel {
+  id: string
+  display_name: string
+  reasoning_efforts: string[]
+}
+
+export interface OrangeIQCapabilities {
+  account_id: number
+  account_name: string
+  platform: string
+  supported: boolean
+  reason?: string
+  model_source: 'local_fallback' | 'local_catalog' | 'account_catalog'
+  models: OrangeIQModel[]
+}
+
+export interface OrangeIQTestResult {
+  account_id: number
+  account_name: string
+  platform: string
+  requested_model: string
+  sent_model?: string
+  reported_model?: string
+  requested_reasoning_effort?: string
+  sent_reasoning_effort?: string
+  match_mode: 'integer' | 'text'
+  append_answer_only: boolean
+  judgment_version: string
+  attempt_count: number
+  status: 'completed' | 'failed' | 'cancelled'
+  answer_text?: string
+  extracted_answer?: string
+  expected_answer: string
+  verdict: 'correct' | 'incorrect' | 'unknown'
+  judgment_reason?: string
+  matched_by?: string
+  completion_verified: boolean
+  error_code?: string
+  error_message?: string
+  started_at: string
+  finished_at: string
+  latency_ms: number
+}
+
+export interface OrangeIQTestRequest {
+  account_id: number
+  model: string
+  reasoning_effort?: string
+  prompt: string
+  expected_answer: string
+  match_mode: 'integer' | 'text'
+  append_answer_only: boolean
+}
+
+export async function getOrangeIQTestCapabilities(
+  accountId: number,
+  options: { signal?: AbortSignal } = {}
+): Promise<OrangeIQCapabilities> {
+  const { data } = await apiClient.get<OrangeIQCapabilities>(
+    `/admin/orange/iq-test/accounts/${accountId}/capabilities`,
+    { timeout: 15000, signal: options.signal }
+  )
+  return data
+}
+
+export async function runOrangeIQTest(
+  request: OrangeIQTestRequest,
+  options: { signal?: AbortSignal } = {}
+): Promise<OrangeIQTestResult> {
+  const { data } = await apiClient.post<OrangeIQTestResult>(
+    '/admin/orange/iq-test',
+    request,
+    { timeout: 130000, signal: options.signal }
+  )
+  return data
+}

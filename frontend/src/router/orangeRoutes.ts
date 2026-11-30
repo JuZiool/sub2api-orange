@@ -40,6 +40,18 @@ export const orangeRoutes: RouteRecordRaw[] = [
       titleKey: 'rateCalculator.title',
       descriptionKey: 'rateCalculator.description'
     }
+  },
+  {
+    path: '/admin/iq-test',
+    name: 'AdminIQTest',
+    component: () => import('@/features/iq-test/IQTestView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'IQ Test',
+      titleKey: 'orangeIQTest.title',
+      descriptionKey: 'orangeIQTest.description'
+    }
   }
 ]
 

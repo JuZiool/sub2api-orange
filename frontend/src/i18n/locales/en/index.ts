@@ -10,6 +10,8 @@ import misc from './misc'
 // Orange 特有：Orange 自有命名空间（orangeNav / orangeTokenRanking / orangeSettings / rateCalculator）
 import orange from './orange'
 import orangeFeeCalculator from './orangeFeeCalculator'
+// Orange 特有：挂载管理员 IQ 测试独立文案。
+import orangeIQTest from './orangeIQTest'
 
 export default {
   adminAccessKeys,
@@ -23,4 +25,6 @@ export default {
   ...misc,
   ...orange,
   ...orangeFeeCalculator,
+  // Orange 特有：合并独立 IQ 测试文案。
+  ...orangeIQTest,
 }

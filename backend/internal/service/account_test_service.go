@@ -2153,6 +2153,7 @@ func (s *AccountTestService) testOpenAIChatCompletionsConnection(
 
 	payload := createOpenAIChatCompletionsTestPayload(testModelID, prompt)
 	payloadBytes, _ := json.Marshal(payload)
+	payloadBytes = orangeIQApplyEffort(c, payloadBytes) // Orange 特有：仅智商测试上下文覆盖推理强度；普通连接测试保持上游 payload。
 
 	s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
 	s.sendEvent(c, TestEvent{Type: "status", Text: "正在通过 /v1/chat/completions 测试连接"})

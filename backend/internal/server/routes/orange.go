@@ -65,5 +65,9 @@ func RegisterOrangeRoutes(
 		// gin 支持这种写法（上游 admin.go 的 /groups/all 与 /groups/:id 已是同例）。
 		admin.GET("/orange/groups/profit", h.Setting.OrangeAdminGroupProfit)
 		admin.PUT("/orange/groups/:id/upstream-rate", h.Setting.OrangeAdminUpdateGroupUpstreamRate)
+
+		// Orange 特有：IQ 能力读取与单账号测试只使用指定账号，不走调度选号。
+		admin.GET("/orange/iq-test/accounts/:id/capabilities", h.Admin.Account.OrangeIQTestCapabilities)
+		admin.POST("/orange/iq-test", h.Admin.Account.OrangeIQTest)
 	}
 }
