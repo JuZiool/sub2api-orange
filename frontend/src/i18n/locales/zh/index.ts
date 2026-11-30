@@ -12,6 +12,7 @@ import orange from './orange'
 import orangeFeeCalculator from './orangeFeeCalculator'
 // Orange 特有：挂载管理员 IQ 测试独立文案。
 import orangeIQTest from './orangeIQTest'
+import orangeDowngradeTest from './orangeDowngradeTest'
 
 export default {
   adminAccessKeys,
@@ -27,4 +28,5 @@ export default {
   ...orangeFeeCalculator,
   // Orange 特有：合并独立 IQ 测试文案。
   ...orangeIQTest,
+  ...orangeDowngradeTest,
 }

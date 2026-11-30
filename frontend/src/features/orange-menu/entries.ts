@@ -54,6 +54,12 @@ export function useOrangeSidebarMenu() {
         icon,
         hideInSimpleMode: true,
         featureFlag: tokenRankingVisible
+      },
+      {
+        path: '/degradation-test',
+        label: t('orangeNav.downgradeTest'),
+        icon: OrangeIQBrainIcon,
+        featureFlag: () => features.isEnabled(ORANGE_FEATURE_KEYS.downgradeTestVisibleEnabled)
       }
     ],
     /** 管理员菜单项（挂在「系统设置」之后、自定义菜单之前）。 */
@@ -66,6 +72,11 @@ export function useOrangeSidebarMenu() {
       {
         path: '/admin/iq-test',
         label: t('orangeIQTest.navLabel'),
+        icon: OrangeIQBrainIcon
+      },
+      {
+        path: '/admin/degradation-test',
+        label: t('orangeDowngradeTest.settingsNavLabel'),
         icon: OrangeIQBrainIcon
       }
     ]

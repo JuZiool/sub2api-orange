@@ -52,6 +52,7 @@ func ProvideAdminHandlers(
 	opencodeGoUsage *service.OpenCodeGoUsageService,
 	claudeResetCredits *service.ClaudeResetCreditService,
 	orangeIQGroupTestHandler *admin.OrangeIQGroupTestHandler,
+	orangeDowngradeTestHandler *admin.OrangeDowngradeTestHandler,
 ) *AdminHandlers {
 	accountHandler.SetUpstreamBillingProbeService(upstreamBillingProbe)
 	accountHandler.SetOllamaCloudUsageService(ollamaCloudUsage)
@@ -95,6 +96,7 @@ func ProvideAdminHandlers(
 		Compliance:             complianceHandler,
 		AuditLog:               auditLogHandler,
 		OrangeIQGroupTest:      orangeIQGroupTestHandler,
+		OrangeDowngradeTest:    orangeDowngradeTestHandler,
 	}
 }
 
@@ -265,7 +267,8 @@ var ProviderSet = wire.NewSet(
 	admin.NewUserHandler,
 	admin.NewGroupHandlerWithConfig,
 	admin.ProvideAccountHandler,
-	admin.NewOrangeIQGroupTestHandler, // Orange 特有：IQ 测试独立 handler。
+	admin.NewOrangeIQGroupTestHandler,   // Orange 特有：IQ 测试独立 handler。
+	admin.NewOrangeDowngradeTestHandler, // Orange 特有：定时降智检测与公开结果 handler。
 	admin.NewAnnouncementHandler,
 	admin.NewDataManagementHandler,
 	admin.NewBackupHandler,

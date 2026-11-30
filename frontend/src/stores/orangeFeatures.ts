@@ -13,14 +13,18 @@ import { getOrangeFeatures, type OrangeFeatureValues } from '@/api/orange'
 
 /** Orange 开关键名常量（与后端白名单键保持一致）。 */
 export const ORANGE_FEATURE_KEYS = {
-  tokenRankingEnabled: 'token_ranking_enabled'
+  tokenRankingEnabled: 'token_ranking_enabled',
+  downgradeTestVisibleEnabled: 'downgrade_test_visible_enabled',
+  downgradeTestScheduleEnabled: 'downgrade_test_schedule_enabled'
 } as const
 
 export type OrangeFeatureKey = (typeof ORANGE_FEATURE_KEYS)[keyof typeof ORANGE_FEATURE_KEYS]
 
 /** 默认值表：缺行 / 拉取失败 / 未知键一律视为开启（与旧 Orange「无开关=始终可见」一致）。 */
 export const ORANGE_FEATURE_DEFAULTS: OrangeFeatureValues = {
-  [ORANGE_FEATURE_KEYS.tokenRankingEnabled]: true
+  [ORANGE_FEATURE_KEYS.tokenRankingEnabled]: true,
+  [ORANGE_FEATURE_KEYS.downgradeTestVisibleEnabled]: false,
+  [ORANGE_FEATURE_KEYS.downgradeTestScheduleEnabled]: false
 }
 
 export const useOrangeFeaturesStore = defineStore('orangeFeatures', () => {

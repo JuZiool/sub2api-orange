@@ -47,6 +47,7 @@ func RegisterOrangeRoutes(
 	authenticated.Use(gin.HandlerFunc(auditLog))
 	{
 		authenticated.GET("/usage/ranking", panelRateLimiter.Heavy(), h.Usage.OrangeRanking)
+		authenticated.GET("/orange/downgrade-test/latest", panelRateLimiter.Heavy(), h.Admin.OrangeDowngradeTest.PublicLatest)
 	}
 
 	// ③ 管理端：守卫链与 routes/admin.go（以及 routes/payment.go 的 /admin/payment 组）同构
@@ -68,5 +69,8 @@ func RegisterOrangeRoutes(
 
 		// Orange 特有：IQ 测试按所选分组走真实调度器，结果返回实际命中账号。
 		admin.POST("/orange/iq-test", h.Admin.OrangeIQGroupTest.Run)
+		admin.GET("/orange/downgrade-test/config", h.Admin.OrangeDowngradeTest.GetConfig)
+		admin.PUT("/orange/downgrade-test/config", h.Admin.OrangeDowngradeTest.SaveConfig)
+		admin.GET("/orange/downgrade-test/accounts/:id/capabilities", h.Admin.OrangeDowngradeTest.Capabilities)
 	}
 }

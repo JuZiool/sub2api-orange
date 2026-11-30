@@ -28,6 +28,29 @@ export const orangeRoutes: RouteRecordRaw[] = [
       descriptionKey: 'orangeTokenRanking.description'
     }
   },
+  {
+    path: '/degradation-test',
+    name: 'OrangeDowngradeTest',
+    component: () => import('@/features/degradation-test/DowngradeTestView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      requiresOrangeDowngradeTest: true,
+      titleKey: 'orangeDowngradeTest.title',
+      descriptionKey: 'orangeDowngradeTest.description'
+    }
+  },
+  {
+    path: '/admin/degradation-test',
+    name: 'AdminOrangeDowngradeTest',
+    component: () => import('@/features/degradation-test/DowngradeTestSettingsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      titleKey: 'orangeDowngradeTest.settingsTitle',
+      descriptionKey: 'orangeDowngradeTest.settingsDescription'
+    }
+  },
   // 管理员费用计算器（纯前端计算，仅管理员可见）
   {
     path: '/admin/fee-calculator',

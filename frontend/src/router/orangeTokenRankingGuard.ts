@@ -14,7 +14,12 @@ import { useAuthStore } from '@/stores/auth'
 
 export function installOrangeTokenRankingGuard(router: Router): void {
   router.beforeEach(async (to, _from, next) => {
-    if (!to.meta.requiresOrangeTokenRanking) {
+    const requiredKey = to.meta.requiresOrangeDowngradeTest
+      ? ORANGE_FEATURE_KEYS.downgradeTestVisibleEnabled
+      : to.meta.requiresOrangeTokenRanking
+        ? ORANGE_FEATURE_KEYS.tokenRankingEnabled
+        : null
+    if (!requiredKey) {
       next()
       return
     }
@@ -23,10 +28,10 @@ export function installOrangeTokenRankingGuard(router: Router): void {
     try {
       await features.ensureLoaded()
     } catch {
-      // 拉取失败按默认值处理：放行，由后端 403 兜底。
+      // 请求失败时使用本地默认值；降智检测默认关闭，后端公开接口仍会再次校验。
     }
 
-    if (features.isEnabled(ORANGE_FEATURE_KEYS.tokenRankingEnabled)) {
+    if (features.isEnabled(requiredKey)) {
       next()
       return
     }

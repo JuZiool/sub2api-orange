@@ -14,5 +14,6 @@ declare module 'vue-router' {
      * @default false
      */
     requiresOrangeTokenRanking?: boolean
+    requiresOrangeDowngradeTest?: boolean
   }
 }

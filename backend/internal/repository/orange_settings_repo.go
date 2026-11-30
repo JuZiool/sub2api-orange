@@ -25,15 +25,15 @@ const orangeSettingsTable = "orange_settings"
 // 编译期断言：*settingRepository 必须满足 service 层的 Orange 开关存储契约。
 var _ service.OrangeSettingsStore = (*settingRepository)(nil)
 
-// OrangeGetAll 读取 orange_settings 全表键值（键名 → 值文本）。
+// OrangeGetAll 只读取 Orange 功能开关白名单，不包含按需读取的 JSON 文档值。
 // 表为空时返回空 map（不返回 nil），由 service 层按白名单补默认值。
 func (r *settingRepository) OrangeGetAll(ctx context.Context) (map[string]string, error) {
 	db, err := r.orangeDB()
 	if err != nil {
 		return nil, err
 	}
-
-	rows, err := db.QueryContext(ctx, `SELECT key, value FROM `+orangeSettingsTable)
+	filter, args := orangeFeatureSettingsFilter()
+	rows, err := db.QueryContext(ctx, `SELECT key, value FROM `+orangeSettingsTable+` WHERE key IN (`+filter+`)`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +110,8 @@ func (r *settingRepository) OrangeUpdatedAt(ctx context.Context) (*time.Time, er
 	}
 
 	var updatedAt sql.NullTime
-	if err := db.QueryRowContext(ctx, `SELECT MAX(updated_at) FROM `+orangeSettingsTable).Scan(&updatedAt); err != nil {
+	filter, args := orangeFeatureSettingsFilter()
+	if err := db.QueryRowContext(ctx, `SELECT MAX(updated_at) FROM `+orangeSettingsTable+` WHERE key IN (`+filter+`)`, args...).Scan(&updatedAt); err != nil {
 		return nil, err
 	}
 	if !updatedAt.Valid {
@@ -142,4 +143,15 @@ func (r *settingRepository) orangeDB() (*sql.DB, error) {
 		return nil, errors.New("orange_settings: sql db is nil")
 	}
 	return db, nil
+}
+
+func orangeFeatureSettingsFilter() (string, []any) {
+	keys := service.OrangeSettingKeys()
+	placeholders := make([]string, len(keys))
+	args := make([]any, len(keys))
+	for i, key := range keys {
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
+		args[i] = key
+	}
+	return strings.Join(placeholders, ", "), args
 }

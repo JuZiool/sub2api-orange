@@ -12,6 +12,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -27,7 +28,9 @@ import (
 // Orange 开关键名（白名单）。新增开关只需在 orangeSettingDefinitions 登记，接口与前端自动生效。
 const (
 	// OrangeSettingTokenRankingEnabled 用量排行（Token 排行榜）展示开关，默认开启。
-	OrangeSettingTokenRankingEnabled = "token_ranking_enabled"
+	OrangeSettingTokenRankingEnabled          = "token_ranking_enabled"
+	OrangeSettingDowngradeTestVisibleEnabled  = "downgrade_test_visible_enabled"
+	OrangeSettingDowngradeTestScheduleEnabled = "downgrade_test_schedule_enabled"
 )
 
 const (
@@ -51,12 +54,16 @@ type orangeSettingDefinition struct {
 
 // orangeSettingDefinitions Orange 开关白名单定义表（默认值取"与旧 Orange 行为一致"）。
 var orangeSettingDefinitions = map[string]orangeSettingDefinition{
-	OrangeSettingTokenRankingEnabled: {Default: "true", Boolean: true},
+	OrangeSettingTokenRankingEnabled:          {Default: "true", Boolean: true},
+	OrangeSettingDowngradeTestVisibleEnabled:  {Default: "false", Boolean: true},
+	OrangeSettingDowngradeTestScheduleEnabled: {Default: "false", Boolean: true},
 }
 
 // orangeSettingKeyOrder 白名单键的稳定顺序（响应顺序稳定，便于对比与审计）。
 var orangeSettingKeyOrder = []string{
 	OrangeSettingTokenRankingEnabled,
+	OrangeSettingDowngradeTestVisibleEnabled,
+	OrangeSettingDowngradeTestScheduleEnabled,
 }
 
 var (
@@ -206,6 +213,48 @@ func (s *OrangeSettingsService) Update(ctx context.Context, patch map[string]boo
 
 	s.invalidateCache()
 	return s.Snapshot(ctx)
+}
+
+func (s *OrangeSettingsService) ReadDocument(ctx context.Context, key string, target any) error {
+	if s == nil || s.store == nil {
+		return ErrOrangeSettingStoreUnavailable
+	}
+	if key != orangeDowngradeConfigKey && key != orangeDowngradeLatestKey {
+		return ErrOrangeSettingKeyUnknown
+	}
+	dbCtx, cancel := context.WithTimeout(orangeSettingsContext(ctx), orangeSettingDBTimeout)
+	defer cancel()
+	raw, exists, err := s.store.OrangeGet(dbCtx, key)
+	if err != nil {
+		return err
+	}
+	if !exists || strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	if err := json.Unmarshal([]byte(raw), target); err != nil {
+		return fmt.Errorf("decode Orange document %q: %w", key, err)
+	}
+	return nil
+}
+
+func (s *OrangeSettingsService) WriteDocument(ctx context.Context, key string, value any, updatedBy int64) error {
+	if s == nil || s.store == nil {
+		return ErrOrangeSettingStoreUnavailable
+	}
+	if key != orangeDowngradeConfigKey && key != orangeDowngradeLatestKey {
+		return ErrOrangeSettingKeyUnknown
+	}
+	payload, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	dbCtx, cancel := context.WithTimeout(orangeSettingsContext(ctx), orangeSettingDBTimeout)
+	defer cancel()
+	if err := s.store.OrangeUpsert(dbCtx, key, string(payload), updatedBy); err != nil {
+		return err
+	}
+	s.invalidateCache()
+	return nil
 }
 
 // values 返回 orange_settings 的键值快照（进程内缓存 + singleflight）。

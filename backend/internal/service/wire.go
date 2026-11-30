@@ -676,6 +676,18 @@ func ProvideScheduledTestRunnerService(
 	return svc
 }
 
+func ProvideOrangeDowngradeTestService(
+	settingService *SettingService,
+	tests *AccountTestService,
+	groups GroupRepository,
+	concurrency *ConcurrencyService,
+	cfg *config.Config,
+) *OrangeDowngradeTestService {
+	svc := NewOrangeDowngradeTestService(NewOrangeSettingsService(settingService), tests, groups, concurrency, cfg)
+	svc.Start()
+	return svc
+}
+
 // ProvideOpsScheduledReportService creates and starts OpsScheduledReportService.
 func ProvideOpsScheduledReportService(
 	opsService *OpsService,
@@ -924,7 +936,8 @@ var ProviderSet = wire.NewSet(
 	ProvideRateLimitService,
 	ProvideAccountUsageService,
 	ProvideAccountTestService,
-	NewOrangeIQGroupTestService, // Orange 特有：管理员 IQ 测试按分组调度。
+	NewOrangeIQGroupTestService,       // Orange 特有：管理员 IQ 测试按分组调度。
+	ProvideOrangeDowngradeTestService, // Orange 特有：按管理员 cron 定时执行降智检测。
 	ProvideUpstreamBillingProbeService,
 	ProvideOllamaCloudUsageService,
 	ProvideOpenCodeGoUsageService,

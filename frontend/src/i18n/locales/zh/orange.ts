@@ -6,7 +6,8 @@
  */
 export default {
   orangeNav: {
-    tokenRanking: 'Token 排行'
+    tokenRanking: 'Token 排行',
+    downgradeTest: '降智检测'
   },
   orangeTokenRanking: {
     title: 'Token 排行榜',
