@@ -39,19 +39,21 @@ type OrangeDowngradeConfig struct {
 }
 
 type OrangeDowngradeResult struct {
-	GroupID        int64     `json:"group_id"`
-	GroupName      string    `json:"group_name"`
-	GroupPlatform  string    `json:"group_platform"`
-	AccountID      int64     `json:"account_id,omitempty"`
-	AccountName    string    `json:"account_name,omitempty"`
-	Prompt         string    `json:"prompt"`
-	Answer         string    `json:"answer"`
-	ExpectedAnswer string    `json:"expected_answer"`
-	Verdict        string    `json:"verdict"`
-	Passed         bool      `json:"passed"`
-	Status         string    `json:"status"`
-	ErrorMessage   string    `json:"error_message,omitempty"`
-	FinishedAt     time.Time `json:"finished_at"`
+	GroupID         int64     `json:"group_id"`
+	GroupName       string    `json:"group_name"`
+	GroupPlatform   string    `json:"group_platform"`
+	Model           string    `json:"model"`
+	ReasoningEffort string    `json:"reasoning_effort"`
+	AccountID       int64     `json:"account_id,omitempty"`
+	AccountName     string    `json:"account_name,omitempty"`
+	Prompt          string    `json:"prompt"`
+	Answer          string    `json:"answer"`
+	ExpectedAnswer  string    `json:"expected_answer"`
+	Verdict         string    `json:"verdict"`
+	Passed          bool      `json:"passed"`
+	Status          string    `json:"status"`
+	ErrorMessage    string    `json:"error_message,omitempty"`
+	FinishedAt      time.Time `json:"finished_at"`
 }
 
 type OrangeDowngradeLatest struct {
@@ -362,6 +364,7 @@ func (s *OrangeDowngradeTestService) run(ctx context.Context, cfg *OrangeDowngra
 		group := groups[index/len(cfg.Questions)]
 		results[index] = OrangeDowngradeResult{
 			GroupID: group.ID, GroupName: group.Name, GroupPlatform: group.Platform,
+			Model: cfg.Model, ReasoningEffort: cfg.ReasoningEffort,
 			Prompt: job.question.Prompt, ExpectedAnswer: job.question.ExpectedAnswer,
 			Verdict: OrangeIQVerdictUnknown, Status: "failed", FinishedAt: time.Now().UTC(),
 		}
@@ -406,6 +409,12 @@ func (s *OrangeDowngradeTestService) runJob(ctx context.Context, job orangeDowng
 	row.GroupID = result.GroupID
 	row.GroupName = result.GroupName
 	row.GroupPlatform = result.GroupPlatform
+	if result.RequestedModel != "" {
+		row.Model = result.RequestedModel
+	}
+	if result.RequestedEffort != "" {
+		row.ReasoningEffort = result.RequestedEffort
+	}
 	row.AccountID = result.AccountID
 	row.AccountName = result.AccountName
 	row.Answer = orangeDowngradePublicAnswer(result.AnswerText)

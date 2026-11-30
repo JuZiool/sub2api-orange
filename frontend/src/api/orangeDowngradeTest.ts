@@ -20,6 +20,8 @@ export interface OrangeDowngradeResult {
   group_id: number
   group_name: string
   group_platform: string
+  model: string
+  reasoning_effort: string
   account_id?: number
   account_name?: string
   prompt: string

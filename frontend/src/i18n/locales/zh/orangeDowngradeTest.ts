@@ -43,6 +43,8 @@ export default {
       lastRun: '最近一次测试：',
       group: '分组',
       account: '实际命中账号',
+      model: '使用模型',
+      effort: '思考等级',
       question: '题目',
       answer: '模型回答 / 错误',
       showAnswer: '展开回答',

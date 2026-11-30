@@ -43,6 +43,8 @@ export default {
       lastRun: 'Most recent test:',
       group: 'Group',
       account: 'Serving account',
+      model: 'Model',
+      effort: 'Reasoning effort',
       question: 'Question',
       answer: 'Model answer / error',
       showAnswer: 'Show answer',

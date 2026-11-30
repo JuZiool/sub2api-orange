@@ -109,6 +109,7 @@ func TestOrangeDowngradePublicLatestStripsAccountIdentity(t *testing.T) {
 	finished := time.Now().UTC()
 	latest := OrangeDowngradeLatest{LastRunAt: &finished, Results: []OrangeDowngradeResult{{
 		GroupID: 9, GroupName: "group", GroupPlatform: "openai",
+		Model: "gpt-6.1-sol", ReasoningEffort: "high",
 		AccountID: 77, AccountName: "secret-account",
 		Prompt: "question", Answer: "answer", ExpectedAnswer: "answer",
 		Verdict: OrangeIQVerdictCorrect, Passed: true, Status: "completed", FinishedAt: finished,
@@ -132,6 +133,9 @@ func TestOrangeDowngradePublicLatestStripsAccountIdentity(t *testing.T) {
 	}
 	if row := public.Results[0]; row.GroupName != "group" || !row.Passed || row.Answer != "answer" {
 		t.Fatalf("public result lost display fields: %#v", row)
+	}
+	if row := public.Results[0]; row.Model != "gpt-6.1-sol" || row.ReasoningEffort != "high" {
+		t.Fatalf("public result must keep the model and effort: %#v", row)
 	}
 	admin, err := svc.Latest(context.Background())
 	if err != nil {

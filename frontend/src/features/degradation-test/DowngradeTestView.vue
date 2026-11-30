@@ -1,11 +1,6 @@
 <template>
   <AppLayout>
     <main class="space-y-5">
-      <header class="border-b border-gray-200 pb-4 dark:border-dark-700">
-        <h1 class="text-xl font-semibold text-gray-900 dark:text-white">{{ t('orangeDowngradeTest.title') }}</h1>
-        <p class="mt-1 max-w-4xl text-sm text-gray-500 dark:text-gray-400">{{ t('orangeDowngradeTest.description') }}</p>
-      </header>
-
       <section class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4 dark:border-dark-700">
         <p class="text-sm text-gray-600 dark:text-gray-300">{{ t('orangeDowngradeTest.lastRun') }} <time v-if="latest.last_run_at" :datetime="latest.last_run_at">{{ formatTime(latest.last_run_at) }}</time><span v-else>—</span></p>
         <button type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="load">{{ t('orangeDowngradeTest.refresh') }}</button>
@@ -35,6 +30,8 @@
               <td class="px-3 py-3">
                 <div class="font-medium text-gray-900 dark:text-white">{{ row.group_name || '—' }}</div>
                 <div class="text-xs text-gray-500">{{ row.group_platform }}</div>
+                <div class="mt-1 text-xs text-gray-500">{{ t('orangeDowngradeTest.results.model') }}: {{ row.model || '—' }}</div>
+                <div class="text-xs text-gray-500">{{ t('orangeDowngradeTest.results.effort') }}: {{ row.reasoning_effort || '—' }}</div>
               </td>
               <td class="max-w-[22rem] whitespace-pre-wrap px-3 py-3 text-gray-700 dark:text-gray-300">{{ row.prompt }}</td>
               <td class="max-w-[26rem] px-3 py-3 text-gray-700 dark:text-gray-300">

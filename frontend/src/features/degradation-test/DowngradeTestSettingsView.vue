@@ -145,6 +145,8 @@
                 <td class="px-3 py-3">
                   <div class="font-medium text-gray-900 dark:text-white">{{ row.group_name || '—' }}</div>
                   <div class="text-xs text-gray-500">#{{ row.group_id }} · {{ row.group_platform }}</div>
+                  <div class="mt-1 text-xs text-gray-500">{{ t('orangeDowngradeTest.results.model') }}: {{ row.model || '—' }}</div>
+                  <div class="text-xs text-gray-500">{{ t('orangeDowngradeTest.results.effort') }}: {{ row.reasoning_effort || '—' }}</div>
                 </td>
                 <td class="px-3 py-3">
                   <div class="font-medium text-gray-900 dark:text-white">{{ row.account_name || '—' }}</div>
