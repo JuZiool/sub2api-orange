@@ -70,11 +70,6 @@ export function useOrangeSidebarMenu() {
         icon: OrangeCalculatorIcon
       },
       {
-        path: '/admin/iq-test',
-        label: t('orangeIQTest.navLabel'),
-        icon: OrangeIQBrainIcon
-      },
-      {
         path: '/admin/degradation-test',
         label: t('orangeDowngradeTest.settingsNavLabel'),
         icon: OrangeIQBrainIcon

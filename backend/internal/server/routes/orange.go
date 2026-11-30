@@ -67,8 +67,7 @@ func RegisterOrangeRoutes(
 		admin.GET("/orange/groups/profit", h.Setting.OrangeAdminGroupProfit)
 		admin.PUT("/orange/groups/:id/upstream-rate", h.Setting.OrangeAdminUpdateGroupUpstreamRate)
 
-		// Orange 特有：IQ 测试按所选分组走真实调度器，结果返回实际命中账号。
-		admin.POST("/orange/iq-test", h.Admin.OrangeIQGroupTest.Run)
+		// Orange 特有：定时降智检测的配置、结果与立即检测。
 		admin.GET("/orange/downgrade-test/config", h.Admin.OrangeDowngradeTest.GetConfig)
 		admin.PUT("/orange/downgrade-test/config", h.Admin.OrangeDowngradeTest.SaveConfig)
 		admin.GET("/orange/downgrade-test/latest", h.Admin.OrangeDowngradeTest.Latest)
