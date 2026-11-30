@@ -625,6 +625,15 @@ html.theme-blueprint :is(.border-primary-500, .border-primary-600) {
   border-color: var(--bp-accent);
 }
 
+/* 主色渐变（品牌文字/渐变按钮/进度条等）统一到主题深青，避免上游亮青与图纸风冲突 */
+html.theme-blueprint :is(.from-primary-400, .from-primary-500, .from-primary-600) {
+  --tw-gradient-from: var(--bp-accent);
+}
+
+html.theme-blueprint :is(.to-primary-400, .to-primary-500, .to-primary-600) {
+  --tw-gradient-to: var(--bp-accent-strong);
+}
+
 /* ============================================================================
    14. 常用 Tailwind 中性色映射（深色）
    ========================================================================== */
