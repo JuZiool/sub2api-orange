@@ -110,6 +110,12 @@ func TestOrangeIQNormalizeAcceptsGroupTargetOnly(t *testing.T) {
 	}
 }
 
+func TestOrangeIQGlobalCapacityAllowsFiveRequests(t *testing.T) {
+	if orangeIQTestMaxConcurrent != 5 || cap(orangeIQTestSlots) != 5 {
+		t.Fatalf("expected IQ test global capacity 5, configured max=%d channel capacity=%d", orangeIQTestMaxConcurrent, cap(orangeIQTestSlots))
+	}
+}
+
 func TestOrangeIQNormalizeEffortIsModelAware(t *testing.T) {
 	if got, err := OrangeIQNormalizeEffort(PlatformOpenAI, "gpt-5.4", "low"); err != nil || got != "low" {
 		t.Fatalf("expected supported low effort, got %q, %v", got, err)

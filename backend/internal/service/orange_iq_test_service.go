@@ -21,7 +21,7 @@ const (
 	OrangeIQTestPromptLimit   = 8192
 	orangeIQTestAnswerLimit   = 1000
 	orangeIQTestRunTimeout    = 120 * time.Second
-	orangeIQTestMaxConcurrent = 3
+	orangeIQTestMaxConcurrent = 5
 	OrangeIQJudgmentVersion   = "orange-iq-answer-v1"
 	orangeIQAnswerSuffix      = "\n\n只输出最终答案，不要解释。"
 )

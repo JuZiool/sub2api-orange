@@ -77,7 +77,7 @@
           <label>
             <span class="input-label">{{ t('orangeIQTest.question.concurrency') }}</span>
             <select v-model.number="concurrency" class="input w-full" :disabled="running">
-              <option :value="1">1</option><option :value="2">2</option><option :value="3">3</option>
+              <option v-for="value in concurrencyOptions" :key="value" :value="value">{{ value }}</option>
             </select>
           </label>
         </div>
@@ -199,6 +199,8 @@ import StepGroups from './StepGroups.vue'
 
 const MAX_GROUPS = 50
 const DEFAULT_CONCURRENCY = 2
+const MAX_CONCURRENCY = 5
+const concurrencyOptions = [1, 2, 3, 4, 5]
 const CANDY_PROMPT = '在一个黑色的袋子里放有三种口味的糖果，每种糖果有两种不同的形状（圆形和五角星形，不同的形状靠手感可以分辨）。现已知不同口味的糖和不同形状的数量统计如下表。参赛者需要在活动前决定摸出的糖果数目，那么，最少取出多少个糖果才能保证手中同时拥有不同形状的苹果味和桃子味的糖？（同时手中有圆形苹果味匹配五角星桃子味糖果，或者有圆形桃子味匹配五角星苹果味糖果都满足要求）\n\n| 形状 | 苹果味 | 桃子味 | 西瓜味 |\n| --- | ---: | ---: | ---: |\n| 圆形 | 7 | 9 | 8 |\n| 五角星形 | 7 | 6 | 4'
 const ANSWER_ONLY_SUFFIX = '\n\n只输出最终答案，不要解释。'
 
@@ -256,6 +258,7 @@ const runSnapshot = ref<RunSnapshot | null>(null)
 const controllers = new Map<string, AbortController>()
 let attemptId = 0
 let persistReady = false
+let restoredGroupIds: number[] | null = null
 
 const selectedGroups = computed(() => [...selectedById.value.values()])
 const modelOptions = computed(() => [...new Set(selectedGroups.value.flatMap((group) =>
@@ -278,12 +281,12 @@ const verdictCounts = computed(() => ({
 
 function draftKey(): string { return `orange.iqTest.draft.v2.${auth.user?.id ?? 'admin'}` }
 function saveDraft(): void {
-  if (!persistReady) return
+  if (!persistReady || restoredGroupIds !== null) return
   try {
-    localStorage.setItem(draftKey(), JSON.stringify({ version: 2, preset: preset.value, prompt: prompt.value, expectedAnswer: expectedAnswer.value, matchMode: matchMode.value, appendAnswerOnly: appendAnswerOnly.value, modelCandidate: modelCandidate.value, manualModel: manualModel.value, reasoningEffort: reasoningEffort.value, concurrency: concurrency.value }))
+    localStorage.setItem(draftKey(), JSON.stringify({ version: 2, preset: preset.value, prompt: prompt.value, expectedAnswer: expectedAnswer.value, matchMode: matchMode.value, appendAnswerOnly: appendAnswerOnly.value, modelCandidate: modelCandidate.value, manualModel: manualModel.value, reasoningEffort: reasoningEffort.value, concurrency: concurrency.value, selectedGroupIds: [...selectedById.value.keys()] }))
   } catch { /* Local draft storage is optional. */ }
 }
-watch([preset, prompt, expectedAnswer, matchMode, appendAnswerOnly, modelCandidate, manualModel, reasoningEffort, concurrency], saveDraft)
+watch([preset, prompt, expectedAnswer, matchMode, appendAnswerOnly, modelCandidate, manualModel, reasoningEffort, concurrency, selectedById], saveDraft)
 
 async function loadGroups(): Promise<void> {
   groupsLoading.value = true
@@ -292,13 +295,15 @@ async function loadGroups(): Promise<void> {
     const result = await adminAPI.groups.getAll()
     groups.value = result.filter((group) => group.status === 'active' && ['openai', 'anthropic', 'composite'].includes(group.platform))
     const active = new Map(groups.value.map((group) => [group.id, group]))
+    const sourceIds = restoredGroupIds ?? [...selectedById.value.keys()]
     const retained = new Map<number, AdminGroup>()
-    for (const id of selectedById.value.keys()) {
+    for (const id of sourceIds) {
       const group = active.get(id)
       if (group) retained.set(id, group)
     }
-    if (retained.size !== selectedById.value.size) selectionNotice.value = t('orangeIQTest.groups.selectionChanged')
+    if (retained.size !== sourceIds.length) selectionNotice.value = t('orangeIQTest.groups.selectionChanged')
     selectedById.value = retained
+    restoredGroupIds = null
   } catch (error) {
     groupError.value = extractError(error)
   } finally {
@@ -341,8 +346,12 @@ function switchPreset(): void {
 function makeAttempt(group: AdminGroup): IQAttempt {
   return { key: `${group.id}-${++attemptId}`, groupId: group.id, groupName: group.name, groupPlatform: group.platform, state: 'queued' }
 }
+function clampConcurrency(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_CONCURRENCY
+  return Math.max(1, Math.min(MAX_CONCURRENCY, Math.round(value)))
+}
 function currentSnapshot(): RunSnapshot {
-  return Object.freeze({ model: activeModel.value, effort: reasoningEffort.value, prompt: prompt.value.trim(), expectedAnswer: expectedAnswer.value.trim(), matchMode: matchMode.value, appendAnswerOnly: appendAnswerOnly.value, concurrency: Math.max(1, Math.min(3, concurrency.value)) })
+  return Object.freeze({ model: activeModel.value, effort: reasoningEffort.value, prompt: prompt.value.trim(), expectedAnswer: expectedAnswer.value.trim(), matchMode: matchMode.value, appendAnswerOnly: appendAnswerOnly.value, concurrency: clampConcurrency(concurrency.value) })
 }
 async function startRun(): Promise<void> {
   if (running.value || !canStart.value) return
@@ -444,6 +453,9 @@ onMounted(() => {
   try {
     const saved = JSON.parse(localStorage.getItem(draftKey()) || 'null') as Record<string, unknown> | null
     if (saved?.version === 2) {
+      if (Array.isArray(saved.selectedGroupIds)) {
+        restoredGroupIds = [...new Set(saved.selectedGroupIds.filter((id: unknown): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0))].slice(0, MAX_GROUPS)
+      }
       if (saved.preset === 'candy' || saved.preset === 'custom') preset.value = saved.preset
       if (typeof saved.prompt === 'string') prompt.value = saved.prompt
       if (typeof saved.expectedAnswer === 'string') expectedAnswer.value = saved.expectedAnswer
@@ -452,7 +464,7 @@ onMounted(() => {
       if (typeof saved.modelCandidate === 'string') modelCandidate.value = saved.modelCandidate
       if (typeof saved.manualModel === 'string') manualModel.value = saved.manualModel
       if (typeof saved.reasoningEffort === 'string') reasoningEffort.value = saved.reasoningEffort
-      if (typeof saved.concurrency === 'number') concurrency.value = Math.max(1, Math.min(3, saved.concurrency))
+      if (typeof saved.concurrency === 'number') concurrency.value = clampConcurrency(saved.concurrency)
     }
   } catch { /* Ignore invalid local drafts. */ }
   persistReady = true
