@@ -47,7 +47,7 @@ export default {
       effort: 'Reasoning effort',
       question: 'Question',
       answer: 'Model answer / error',
-      showAnswer: 'Show answer',
+      showAnswer: 'Answer details',
       expected: 'Expected answer',
       verdict: 'Result',
       passed: 'Passed',

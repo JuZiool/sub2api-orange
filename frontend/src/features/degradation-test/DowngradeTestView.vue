@@ -35,7 +35,7 @@
               </td>
               <td class="max-w-[22rem] whitespace-pre-wrap px-3 py-3 text-gray-700 dark:text-gray-300">{{ row.prompt }}</td>
               <td class="max-w-[26rem] px-3 py-3 text-gray-700 dark:text-gray-300">
-                <details v-if="row.answer">
+                <details v-if="row.answer" open>
                   <summary class="cursor-pointer text-primary-700 dark:text-primary-300">{{ t('orangeDowngradeTest.results.showAnswer') }}</summary>
                   <pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-3 text-xs dark:bg-dark-800">{{ row.answer }}</pre>
                 </details>

@@ -47,7 +47,7 @@ export default {
       effort: '思考等级',
       question: '题目',
       answer: '模型回答 / 错误',
-      showAnswer: '展开回答',
+      showAnswer: '回答详情',
       expected: '标准答案',
       verdict: '是否通过',
       passed: '通过',
