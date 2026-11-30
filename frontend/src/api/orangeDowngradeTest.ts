@@ -12,6 +12,7 @@ export interface OrangeDowngradeConfig {
   reasoning_effort: string
   append_answer_only: boolean
   cron_expression: string
+  concurrency: number
   questions: OrangeDowngradeQuestion[]
   updated_at?: string
 }

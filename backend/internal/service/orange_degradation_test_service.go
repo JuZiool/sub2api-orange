@@ -13,13 +13,14 @@ import (
 )
 
 const (
-	orangeDowngradeConfigKey    = "downgrade_test_config_v1"
-	orangeDowngradeLatestKey    = "downgrade_test_latest_v1"
-	orangeDowngradeMaxGroups    = 20
-	orangeDowngradeMaxQuestions = 10
-	orangeDowngradeRunWorkers   = 2
-	orangeDowngradeAnswerLimit  = 4000
-	orangeDowngradeDefaultCron  = "0 * * * *"
+	orangeDowngradeConfigKey      = "downgrade_test_config_v1"
+	orangeDowngradeLatestKey      = "downgrade_test_latest_v1"
+	orangeDowngradeMaxGroups      = 20
+	orangeDowngradeMaxQuestions   = 10
+	orangeDowngradeDefaultWorkers = 2
+	orangeDowngradeMaxWorkers     = 5
+	orangeDowngradeAnswerLimit    = 4000
+	orangeDowngradeDefaultCron    = "0 * * * *"
 )
 
 type OrangeDowngradeQuestion struct {
@@ -28,12 +29,16 @@ type OrangeDowngradeQuestion struct {
 	MatchMode      string `json:"match_mode"`
 }
 
+// OrangeDowngradeConfig is the admin-saved probe configuration. Concurrency
+// caps how many probes run at once and is always clamped on read and write; a
+// stored 0 means the document predates the field, so the default applies.
 type OrangeDowngradeConfig struct {
 	GroupIDs         []int64                   `json:"group_ids"`
 	Model            string                    `json:"model"`
 	ReasoningEffort  string                    `json:"reasoning_effort"`
 	AppendAnswerOnly bool                      `json:"append_answer_only"`
 	CronExpression   string                    `json:"cron_expression"`
+	Concurrency      int                       `json:"concurrency"`
 	Questions        []OrangeDowngradeQuestion `json:"questions"`
 	UpdatedAt        time.Time                 `json:"updated_at"`
 }
@@ -91,6 +96,7 @@ func (s *OrangeDowngradeTestService) Config(ctx context.Context) (*OrangeDowngra
 	if strings.TrimSpace(value.CronExpression) == "" {
 		value.CronExpression = orangeDowngradeDefaultCron
 	}
+	value.Concurrency = orangeDowngradeClampWorkers(value.Concurrency)
 	if value.GroupIDs == nil {
 		value.GroupIDs = []int64{}
 	}
@@ -110,6 +116,9 @@ func (s *OrangeDowngradeTestService) SaveConfig(ctx context.Context, value Orang
 	if _, err := cron.ParseStandard(value.CronExpression); err != nil {
 		return nil, fmt.Errorf("invalid cron expression: %w", err)
 	}
+	// Clamp instead of rejecting so an older client that never sends the field
+	// still saves, and a hand-edited value cannot stampede the gateway.
+	value.Concurrency = orangeDowngradeClampWorkers(value.Concurrency)
 	if value.Model == "" || len(value.Model) > 200 {
 		return nil, errors.New("a model is required")
 	}
@@ -372,7 +381,7 @@ func (s *OrangeDowngradeTestService) run(ctx context.Context, cfg *OrangeDowngra
 
 	work := make(chan int)
 	var wg sync.WaitGroup
-	workers := orangeDowngradeRunWorkers
+	workers := orangeDowngradeClampWorkers(cfg.Concurrency)
 	if workers > len(jobs) {
 		workers = len(jobs)
 	}
@@ -428,6 +437,19 @@ func (s *OrangeDowngradeTestService) runJob(ctx context.Context, job orangeDowng
 
 func orangeDowngradeConfigRunnable(cfg *OrangeDowngradeConfig) bool {
 	return cfg != nil && len(cfg.GroupIDs) > 0 && strings.TrimSpace(cfg.Model) != "" && len(cfg.Questions) > 0
+}
+
+// orangeDowngradeClampWorkers keeps the probe fan-out inside the range the
+// admin UI offers. A zero value comes from documents written before the field
+// existed, so it falls back to the default instead of serializing the run.
+func orangeDowngradeClampWorkers(value int) int {
+	if value <= 0 {
+		return orangeDowngradeDefaultWorkers
+	}
+	if value > orangeDowngradeMaxWorkers {
+		return orangeDowngradeMaxWorkers
+	}
+	return value
 }
 
 func nextOrangeDowngradeRun(expression string, now time.Time) time.Time {

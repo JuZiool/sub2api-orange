@@ -25,6 +25,8 @@ export default {
       title: 'Probe settings and schedule',
       cron: 'Cron schedule',
       cronHint: 'Five fields: minute hour day month weekday. Default 0 * * * * runs hourly; 30 9 * * 1-5 runs weekdays at 09:30.',
+      concurrency: 'Concurrent probes',
+      concurrencyHint: 'How many probes may run at once, 1–5, default 2. A higher value starts every group together and finishes the round sooner, at the cost of burst cost and upstream rate limits.',
       switches: 'Feature switches',
       visibleSwitch: 'Show to regular users',
       visibleHint: 'When enabled, regular users can open Degradation Check below Token Ranking.',

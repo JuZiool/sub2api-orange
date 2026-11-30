@@ -64,7 +64,7 @@
             </select>
           </label>
         </div>
-        <div class="grid gap-4 lg:grid-cols-3">
+        <div class="grid gap-4 lg:grid-cols-4">
           <label class="min-w-0">
             <span class="input-label">{{ t('orangeIQTest.question.model') }} · {{ t('orangeIQTest.question.unverified') }}</span>
             <input v-model="config.model" type="text" maxlength="200" class="input w-full" :placeholder="t('orangeIQTest.question.modelPlaceholder')" :disabled="running" />
@@ -80,8 +80,13 @@
             <span class="input-label">{{ t('orangeDowngradeTest.settings.cron') }}</span>
             <input v-model="config.cron_expression" class="input w-full font-mono" maxlength="100" :disabled="running" placeholder="0 * * * *" />
           </label>
+          <label>
+            <span class="input-label">{{ t('orangeDowngradeTest.settings.concurrency') }}</span>
+            <input v-model.number="config.concurrency" type="number" min="1" :max="MAX_CONCURRENCY" step="1" class="input w-full" :disabled="running" />
+          </label>
         </div>
         <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('orangeDowngradeTest.settings.cronHint') }}</p>
+        <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('orangeDowngradeTest.settings.concurrencyHint') }}</p>
         <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
           <input v-model="config.append_answer_only" type="checkbox" :disabled="running" />
           <span>{{ t('orangeIQTest.question.append') }}</span>
@@ -199,6 +204,8 @@ import { ORANGE_FEATURE_KEYS, useOrangeFeaturesStore } from '@/stores/orangeFeat
 import type { AdminGroup } from '@/types'
 
 const MAX_GROUPS = 50
+const DEFAULT_CONCURRENCY = 2
+const MAX_CONCURRENCY = 5
 const CANDY_PROMPT = '在一个黑色的袋子里放有三种口味的糖果，每种糖果有两种不同的形状（圆形和五角星形，不同的形状靠手感可以分辨）。现已知不同口味的糖和不同形状的数量统计如下表。参赛者需要在活动前决定摸出的糖果数量，那么，最少取出多少个糖果才能保证手中同时拥有不同形状的苹果味和桃子味的糖？（同时手中有圆形苹果味匹配五角星桃子味糖果，或者有圆形桃子味匹配五角星苹果味糖果都满足要求）\n\n| 形状 | 苹果味 | 桃子味 | 西瓜味 |\n| --- | ---: | ---: | ---: |\n| 圆形 | 7 | 9 | 8 |\n| 五角星形 | 7 | 6 | 4'
 const ANSWER_ONLY_SUFFIX = '\n\n只输出最终答案，不要解释。'
 
@@ -231,6 +238,7 @@ const config = reactive<OrangeDowngradeConfig>({
   reasoning_effort: '',
   append_answer_only: true,
   cron_expression: '0 * * * *',
+  concurrency: DEFAULT_CONCURRENCY,
   questions: [{ prompt: CANDY_PROMPT, expected_answer: '21', match_mode: 'integer' }]
 })
 
@@ -241,7 +249,16 @@ const modelOptions = computed(() => [...new Set(selectedGroups.value.flatMap((gr
 const effortOptions = ['low', 'medium', 'high']
 const promptLength = computed(() => Array.from(config.questions[0]?.prompt || '').length + (config.append_answer_only ? Array.from(ANSWER_ONLY_SUFFIX).length : 0))
 const promptTooLong = computed(() => promptLength.value > 8192)
-const canSave = computed(() => config.group_ids.length > 0 && config.model.trim().length > 0 && (config.questions[0]?.prompt || '').trim().length > 0 && (config.questions[0]?.expected_answer || '').trim().length > 0 && config.cron_expression.trim().length > 0 && !promptTooLong.value)
+const concurrencyValid = computed(() => Number.isInteger(config.concurrency) && config.concurrency >= 1 && config.concurrency <= MAX_CONCURRENCY)
+const canSave = computed(() => config.group_ids.length > 0 && config.model.trim().length > 0 && (config.questions[0]?.prompt || '').trim().length > 0 && (config.questions[0]?.expected_answer || '').trim().length > 0 && config.cron_expression.trim().length > 0 && !promptTooLong.value && concurrencyValid.value)
+
+// Stored documents written before the field existed carry 0, so normalize on
+// read instead of showing an empty concurrency input.
+function normalizeConcurrency(value: unknown): number {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_CONCURRENCY
+  return Math.min(Math.max(Math.round(parsed), 1), MAX_CONCURRENCY)
+}
 
 function formatTime(value: string): string {
   const date = new Date(value)
@@ -297,6 +314,7 @@ async function load(): Promise<void> {
       getAdminOrangeFeatures()
     ])
     Object.assign(config, stored, {
+      concurrency: normalizeConcurrency(stored.concurrency),
       questions: stored.questions?.length ? stored.questions : [{ prompt: CANDY_PROMPT, expected_answer: '21', match_mode: 'integer' as const }]
     })
     preset.value = config.questions[0]?.prompt === CANDY_PROMPT ? 'candy' : 'custom'
@@ -347,6 +365,7 @@ function payload(): OrangeDowngradeConfig {
     reasoning_effort: config.reasoning_effort,
     append_answer_only: config.append_answer_only,
     cron_expression: config.cron_expression.trim(),
+    concurrency: normalizeConcurrency(config.concurrency),
     questions: config.questions.map((question) => ({ ...question }))
   }
 }

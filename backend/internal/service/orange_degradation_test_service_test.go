@@ -201,6 +201,52 @@ func TestNextOrangeDowngradeRunSupportsCustomCron(t *testing.T) {
 	}
 }
 
+func TestOrangeDowngradeClampWorkers(t *testing.T) {
+	tests := []struct {
+		name string
+		in   int
+		want int
+	}{
+		{name: "legacy document without the field", in: 0, want: orangeDowngradeDefaultWorkers},
+		{name: "negative value", in: -3, want: orangeDowngradeDefaultWorkers},
+		{name: "serial run", in: 1, want: 1},
+		{name: "configured value", in: 4, want: 4},
+		{name: "above the ceiling", in: orangeDowngradeMaxWorkers + 5, want: orangeDowngradeMaxWorkers},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := orangeDowngradeClampWorkers(tt.in); got != tt.want {
+				t.Fatalf("orangeDowngradeClampWorkers(%d) = %d, want %d", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestOrangeDowngradeConfigDefaultsConcurrency(t *testing.T) {
+	store := &orangeDowngradeTestStore{values: map[string]string{
+		orangeDowngradeConfigKey: `{"group_ids":[1],"model":"gpt-5.4","cron_expression":"0 * * * *"}`,
+	}}
+	settings := &OrangeSettingsService{store: store, now: time.Now}
+	svc := NewOrangeDowngradeTestService(settings, nil, nil, nil)
+	cfg, err := svc.Config(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Concurrency != orangeDowngradeDefaultWorkers {
+		t.Fatalf("stored document without concurrency read as %d, want %d", cfg.Concurrency, orangeDowngradeDefaultWorkers)
+	}
+	overflow := &orangeDowngradeTestStore{values: map[string]string{
+		orangeDowngradeConfigKey: `{"group_ids":[1],"model":"gpt-5.4","cron_expression":"0 * * * *","concurrency":99}`,
+	}}
+	cfg, err = NewOrangeDowngradeTestService(&OrangeSettingsService{store: overflow, now: time.Now}, nil, nil, nil).Config(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Concurrency != orangeDowngradeMaxWorkers {
+		t.Fatalf("out-of-range concurrency read as %d, want %d", cfg.Concurrency, orangeDowngradeMaxWorkers)
+	}
+}
+
 func TestOrangeDowngradePublicAnswerLimit(t *testing.T) {
 	short := "答案"
 	if got := orangeDowngradePublicAnswer(short); got != short {

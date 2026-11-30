@@ -25,6 +25,8 @@ export default {
       title: '检测配置与定时',
       cron: '定时表达式（cron）',
       cronHint: '五段格式：分钟 小时 日 月 星期；默认 0 * * * * 为每小时整点。例如 30 9 * * 1-5 为工作日 09:30。',
+      concurrency: '并发检测数',
+      concurrencyHint: '同时最多发出几个检测请求，可选 1–5，默认 2。调大后各分组会同时开始，整轮更快，但瞬时费用与上游限流风险也更高。',
       switches: '功能开关',
       visibleSwitch: '向普通用户展示',
       visibleHint: '开启后，普通用户侧栏会在 Token 排行下方显示降智检测，并可查看最近一次结果。',
