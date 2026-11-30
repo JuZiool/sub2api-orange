@@ -4,7 +4,7 @@ export default {
     settingsNavLabel: 'Degradation Settings',
     settingsTitle: 'Degradation Check Settings',
     description: 'Runs a scheduled probe against the selected groups and shows the latest result to regular users.',
-    settingsDescription: 'Same flow as the IQ test: choose groups, then configure the prompt, expected answer, model, and schedule. The group scheduler picks the actual account.',
+    settingsDescription: 'Choose groups, then configure the prompt, expected answer, model, and schedule. The group scheduler picks the actual account.',
     lastRun: 'Most recent test:',
     refresh: 'Refresh results',
     loading: 'Loading results…',

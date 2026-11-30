@@ -4,7 +4,7 @@ export default {
     settingsNavLabel: '降智检测设置',
     settingsTitle: '降智检测设置',
     description: '按设定时间自动检测所选分组的模型回答，并向普通用户展示最近一次结果。',
-    settingsDescription: '与智商测试一致：先选择分组，再配置提示词、标准答案、模型与定时时间。实际账号由分组调度器选择。',
+    settingsDescription: '先选择分组，再配置提示词、标准答案、模型与定时时间。实际账号由分组调度器选择。',
     lastRun: '最近一次测试：',
     refresh: '刷新结果',
     loading: '正在读取检测结果…',
