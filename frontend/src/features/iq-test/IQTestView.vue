@@ -191,11 +191,12 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
-import { runOrangeIQTest, type OrangeIQTestResult } from '@/api/orange'
+import { runOrangeIQTest } from '@/api/orange'
 import type { AdminGroup } from '@/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 import StepGroups from './StepGroups.vue'
+import { appendIQAttempts, type IQAttempt } from './attempts'
 
 const MAX_GROUPS = 50
 const DEFAULT_CONCURRENCY = 2
@@ -205,17 +206,7 @@ const CANDY_PROMPT = '在一个黑色的袋子里放有三种口味的糖果，�
 const ANSWER_ONLY_SUFFIX = '\n\n只输出最终答案，不要解释。'
 
 type Step = 1 | 2 | 3
-type RowState = 'queued' | 'running' | 'done' | 'failed' | 'canceled'
 type MatchMode = 'integer' | 'text'
-interface IQAttempt {
-  key: string
-  groupId: number
-  groupName: string
-  groupPlatform: string
-  state: RowState
-  result?: OrangeIQTestResult
-  error?: string
-}
 interface RunSnapshot {
   model: string
   effort: string
@@ -366,8 +357,7 @@ async function executeGroups(targets: AdminGroup[], snapshot: RunSnapshot): Prom
   stopping.value = false
   notice.value = ''
   const batch = targets.map(makeAttempt)
-  attempts.value.push(...batch)
-  const queue = batch.slice()
+  const queue = appendIQAttempts(attempts, batch)
   await Promise.all(Array.from({ length: Math.min(snapshot.concurrency, queue.length) }, () => worker(queue, snapshot)))
   running.value = false
   stopping.value = false
