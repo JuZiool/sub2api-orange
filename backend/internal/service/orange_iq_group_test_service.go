@@ -91,6 +91,9 @@ func (s *OrangeIQGroupTestService) Run(parent context.Context, input OrangeIQTes
 }
 
 func (s *OrangeIQGroupTestService) selectAccount(ctx context.Context, group *Group, model string) (*Account, string, *AccountSelectionResult, error) {
+	if group.Platform != PlatformComposite && !orangeIQTestSupportedPlatform(group.Platform) {
+		return nil, "", nil, fmt.Errorf("IQ test does not support group platform %q", group.Platform)
+	}
 	platform, upstreamModel, routeCtx := group.Platform, model, ctx
 	if platform == PlatformComposite {
 		if s.gateway == nil {
@@ -110,6 +113,9 @@ func (s *OrangeIQGroupTestService) selectAccount(ctx context.Context, group *Gro
 		if rewritten := strings.TrimSpace(decision.UpstreamModel); rewritten != "" {
 			upstreamModel = rewritten
 		}
+	}
+	if !orangeIQTestSupportedPlatform(platform) {
+		return nil, "", nil, fmt.Errorf("IQ test does not support composite target platform %q", platform)
 	}
 
 	groupID := group.ID
@@ -137,6 +143,10 @@ func (s *OrangeIQGroupTestService) selectAccount(ctx context.Context, group *Gro
 		return nil, "", selection, errors.New("group has no schedulable account for this model")
 	}
 	return selection.Account, upstreamModel, selection, nil
+}
+
+func orangeIQTestSupportedPlatform(platform string) bool {
+	return platform == PlatformOpenAI || platform == PlatformAnthropic
 }
 
 func (s *OrangeIQGroupTestService) holdSelectedSlot(ctx context.Context, selection *AccountSelectionResult, account *Account) (func(), error) {

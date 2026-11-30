@@ -290,7 +290,7 @@ async function loadGroups(): Promise<void> {
   groupError.value = ''
   try {
     const result = await adminAPI.groups.getAll()
-    groups.value = result.filter((group) => group.status === 'active')
+    groups.value = result.filter((group) => group.status === 'active' && ['openai', 'anthropic', 'composite'].includes(group.platform))
     const active = new Map(groups.value.map((group) => [group.id, group]))
     const retained = new Map<number, AdminGroup>()
     for (const id of selectedById.value.keys()) {
