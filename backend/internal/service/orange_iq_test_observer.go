@@ -180,9 +180,9 @@ func orangeIQSSEEvents(raw []byte) []orangeIQSSEEvent {
 				eventName = strings.TrimSpace(string(bytes.TrimPrefix(line, []byte("event:"))))
 			} else if bytes.HasPrefix(line, []byte("data:")) {
 				if data.Len() > 0 {
-					data.WriteByte('\n')
+					_ = data.WriteByte('\n')
 				}
-				data.Write(bytes.TrimSpace(bytes.TrimPrefix(line, []byte("data:"))))
+				_, _ = data.Write(bytes.TrimSpace(bytes.TrimPrefix(line, []byte("data:"))))
 			}
 		}
 		if data.Len() > 0 {
@@ -265,9 +265,10 @@ func orangeIQVerifyCompletion(raw []byte, platform string) orangeIQCompletion {
 		if choices, ok := payload["choices"].([]any); ok && len(choices) > 0 {
 			if choice, ok := choices[0].(map[string]any); ok {
 				reason, _ := choice["finish_reason"].(string)
-				if reason == "stop" {
+				switch reason {
+				case "stop":
 					completedStatus = true
-				} else if reason == "length" {
+				case "length":
 					result.truncated = true
 				}
 				if reason == "stop" || reason == "length" || reason == "content_filter" {

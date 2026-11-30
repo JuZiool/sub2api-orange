@@ -415,7 +415,7 @@ func orangeIQParseTestEvents(raw []byte) (answer, errorMessage string, complete 
 		}
 		switch event.Type {
 		case "content":
-			text.WriteString(event.Text)
+			_, _ = text.WriteString(event.Text)
 		case "error":
 			errorMessage = event.Error
 		case "test_complete":

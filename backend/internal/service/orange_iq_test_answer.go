@@ -96,7 +96,7 @@ func normalizeIQDigits(value string) string {
 		if r >= '０' && r <= '９' {
 			r = '0' + (r - '０')
 		}
-		b.WriteRune(r)
+		_, _ = b.WriteRune(r)
 	}
 	return b.String()
 }
