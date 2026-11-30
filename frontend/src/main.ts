@@ -7,6 +7,8 @@ import { useAppStore } from '@/stores/app'
 import { updateFavicon } from '@/utils/branding'
 import { isIOSDevice } from '@/utils/device'
 import './style.css'
+// Orange 特有：图纸风主题（CSS 覆盖层 + 根 class 开关）；删除下一行 import 与 bootstrap 内的调用即回到上游外观
+import { applyOrangeTheme } from '@/features/theme-blueprint'
 
 function initIOSViewportZoomFix() {
   // iOS Safari 在输入框字号小于 16px 时聚焦会自动放大页面，且失焦后不会恢复。
@@ -33,6 +35,7 @@ function initThemeClass() {
 async function bootstrap() {
   // Apply theme class globally before app mount to keep all routes consistent.
   initThemeClass()
+  applyOrangeTheme() // Orange 特有：挂载图纸风主题根 class（localStorage['orange.theme']='classic' 可关闭）
   initIOSViewportZoomFix()
 
   const app = createApp(App)

@@ -1,0 +1,695 @@
+/*
+  Orange 特有：图纸风（Blueprint）主题覆盖层。
+
+  设计来源：参考站点 https://jxai888.top/ 的「gateway-theme」外观（冷灰蓝纸面 + 48px 网格底纹 +
+  细线卡片 + L 形角标记 + 深青主色）。参考站点通过追加主题 CSS 覆盖上游 class，本文件沿用同一思路：
+  只覆盖上游 `src/style.css` 已有的组件 class 与少量 Tailwind 中性色工具类，**不改任何 Vue 模板、
+  不改上游 style.css、不改 tailwind.config.js**。
+
+  作用域：所有选择器都限定在 `html.theme-blueprint` 下，未加该根 class 时页面与上游完全一致；
+  开关见 `frontend/src/features/theme-blueprint/index.ts`（localStorage `orange.theme`）。
+*/
+
+/* ============================================================================
+   1. 设计 token
+   ========================================================================== */
+html.theme-blueprint {
+  /* 纸面 / 面板 */
+  --bp-bg: #edf3f7;
+  --bp-panel: #ffffff;
+  --bp-raised: #f6fafc;
+  --bp-sunk: #e7eef4;
+  --bp-input: #f4f8fb;
+  --bp-header-bg: rgba(237, 243, 247, 0.92);
+
+  /* 线条 */
+  --bp-line: #c7d9e5;
+  --bp-line-soft: #dde8f0;
+  --bp-hover-line: #9fbbcf;
+  --bp-edge: rgba(8, 126, 128, 0.4);
+
+  /* 文字 */
+  --bp-text: #172c3d;
+  --bp-text-soft: #2c4256;
+  --bp-muted: #526b80;
+  --bp-faint: #7b93a6;
+
+  /* 主色 / 辅助色 */
+  --bp-accent: #087779;
+  --bp-accent-strong: #06676a;
+  --bp-accent-soft: rgba(15, 159, 160, 0.1);
+  --bp-blue: #397ab9;
+  --bp-action-text: #ffffff;
+  --bp-action-start: #0a7273;
+  --bp-action-end: #086365;
+  --bp-action-hover-start: #086769;
+  --bp-action-hover-end: #07595d;
+  --bp-btn-border: rgba(6, 103, 106, 0.55);
+  --bp-btn-shadow: rgba(8, 119, 121, 0.22);
+  --bp-btn-shadow-hover: rgba(8, 119, 121, 0.3);
+  --bp-selected: #e0f1f1;
+
+  /* 底纹 / 质感 */
+  --bp-grid: rgba(25, 100, 130, 0.07);
+  --bp-dot: rgba(25, 100, 130, 0.14);
+  --bp-sheen: rgba(255, 255, 255, 0.9);
+  --bp-scrim: rgba(22, 43, 61, 0.36);
+
+  /* 阴影 */
+  --bp-shadow-sm: 0 1px 2px rgba(25, 59, 80, 0.06);
+  --bp-shadow: 0 8px 28px rgba(25, 59, 80, 0.05);
+  --bp-shadow-pop: 0 14px 44px rgba(25, 59, 80, 0.15);
+  --bp-shadow-card-hover: 0 12px 34px rgba(25, 59, 80, 0.1);
+
+  /* 形状 / 字体 */
+  --bp-radius: 6px;
+  --bp-radius-sm: 4px;
+  --bp-font:
+    'Saira', 'Bahnschrift', 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei',
+    'PingFang SC', system-ui, sans-serif;
+  --bp-font-display:
+    'Saira', 'Bahnschrift', 'Segoe UI Variable Display', 'Segoe UI Semibold', 'Microsoft YaHei UI',
+    'Microsoft YaHei', system-ui, sans-serif;
+  --bp-font-mono: ui-monospace, 'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+}
+
+html.theme-blueprint.dark {
+  --bp-bg: #101c2c;
+  --bp-panel: #192b40;
+  --bp-raised: #243a52;
+  --bp-sunk: #0c1725;
+  --bp-input: #142438;
+  --bp-header-bg: rgba(16, 28, 44, 0.92);
+
+  --bp-line: #425b76;
+  --bp-line-soft: #33475e;
+  --bp-hover-line: #5a7794;
+  --bp-edge: rgba(56, 217, 198, 0.42);
+
+  --bp-text: #edf3fc;
+  --bp-text-soft: #d3e0ef;
+  --bp-muted: #b0c1d5;
+  --bp-faint: #8ba0b8;
+
+  --bp-accent: #38d9c6;
+  --bp-accent-strong: #6be8d7;
+  --bp-accent-soft: rgba(56, 217, 198, 0.1);
+  --bp-blue: #8bb8ff;
+  --bp-action-text: #021613;
+  --bp-action-start: #6be8d7;
+  --bp-action-end: #38d9c6;
+  --bp-action-hover-start: #a2f5e7;
+  --bp-action-hover-end: #62e5d4;
+  --bp-btn-border: rgba(56, 217, 198, 0.45);
+  --bp-btn-shadow: rgba(56, 217, 198, 0.18);
+  --bp-btn-shadow-hover: rgba(56, 217, 198, 0.26);
+  --bp-selected: #234347;
+
+  --bp-grid: rgba(89, 158, 199, 0.09);
+  --bp-dot: rgba(140, 190, 225, 0.22);
+  --bp-sheen: rgba(176, 214, 255, 0.06);
+  --bp-scrim: rgba(5, 12, 22, 0.58);
+
+  --bp-shadow-sm: 0 1px 2px rgba(1, 9, 20, 0.2);
+  --bp-shadow: 0 8px 28px rgba(1, 9, 20, 0.16);
+  --bp-shadow-pop: 0 14px 44px rgba(1, 9, 20, 0.32);
+  --bp-shadow-card-hover: 0 12px 34px rgba(1, 9, 20, 0.28);
+}
+
+/* ============================================================================
+   2. 纸面与网格底纹
+   ========================================================================== */
+html.theme-blueprint body {
+  background-color: var(--bp-bg);
+  background-image:
+    radial-gradient(ellipse at 88% -8%, color-mix(in srgb, var(--bp-blue) 12%, transparent), transparent 58%),
+    radial-gradient(ellipse at 12% 78%, color-mix(in srgb, var(--bp-accent) 9%, transparent), transparent 56%);
+  background-attachment: fixed;
+  color: var(--bp-text);
+  font-family: var(--bp-font);
+  letter-spacing: 0.005em;
+}
+
+/* 布局外壳本身的上游底色让位于 body 的纸面（参考站点的纸面是整页的） */
+html.theme-blueprint div.min-h-screen.bg-gray-50 {
+  background-color: transparent;
+}
+
+/* 上游 AppLayout 里唯一的装饰层：改造成「圆点阵 + 48px 网格」，自上而下渐隐 */
+html.theme-blueprint .bg-mesh-gradient {
+  background-image:
+    radial-gradient(circle, var(--bp-dot) 0.6px, transparent 0.9px),
+    linear-gradient(var(--bp-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bp-grid) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: 24px 24px, 0 0, 0 0;
+  background-repeat: repeat;
+  opacity: 0.45;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+}
+
+/* 复选框/单选框/日期选择器的强调色跟随主题 */
+html.theme-blueprint {
+  accent-color: var(--bp-accent);
+}
+
+/* ============================================================================
+   3. 顶栏
+   ========================================================================== */
+html.theme-blueprint header.glass {
+  background-color: var(--bp-header-bg);
+  border-color: var(--bp-line);
+  box-shadow: 0 1px 0 var(--bp-sheen), 0 6px 24px rgba(23, 44, 61, 0.06);
+  -webkit-backdrop-filter: blur(14px) saturate(1.05);
+  backdrop-filter: blur(14px) saturate(1.05);
+}
+
+/* 底边 1px「量线」：由青边渐变过渡到钢蓝 */
+html.theme-blueprint header.glass::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  pointer-events: none;
+  background-image: linear-gradient(90deg, var(--bp-edge), transparent 38%, color-mix(in srgb, var(--bp-blue) 35%, transparent));
+}
+
+html.theme-blueprint header.glass h1 {
+  font-family: var(--bp-font-display);
+  letter-spacing: 0.015em;
+  color: var(--bp-text);
+}
+
+/* 标题前的倾斜短竖条（参考站点的识别性装饰） */
+html.theme-blueprint header.glass h1::before {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 15px;
+  margin-right: 9px;
+  vertical-align: -1px;
+  transform: skewY(-20deg);
+  background: var(--bp-accent);
+  box-shadow: 0 0 10px var(--bp-accent-soft);
+}
+
+/* ============================================================================
+   4. 侧边栏
+   ========================================================================== */
+html.theme-blueprint .sidebar {
+  background-color: var(--bp-panel);
+  border-right-color: var(--bp-line);
+}
+
+/* 右侧 1px 由中部渐入的青线 */
+html.theme-blueprint .sidebar::after {
+  content: '';
+  position: absolute;
+  top: 92px;
+  bottom: 28px;
+  right: -1px;
+  width: 1px;
+  pointer-events: none;
+  background: linear-gradient(transparent, var(--bp-edge) 20%, transparent 65%);
+}
+
+html.theme-blueprint .sidebar-header {
+  border-bottom-color: var(--bp-line-soft);
+}
+
+html.theme-blueprint .sidebar-logo {
+  border-radius: var(--bp-radius);
+  box-shadow: inset 0 0 0 1px var(--bp-line), 0 0 18px var(--bp-accent-soft);
+}
+
+html.theme-blueprint .sidebar-brand-title {
+  font-family: var(--bp-font-display);
+  letter-spacing: 0.02em;
+  color: var(--bp-text);
+}
+
+html.theme-blueprint .sidebar-link {
+  border-radius: var(--bp-radius);
+  color: var(--bp-muted);
+}
+
+html.theme-blueprint .sidebar-link:hover {
+  background-color: var(--bp-raised);
+  color: var(--bp-text);
+}
+
+html.theme-blueprint .sidebar-link-active,
+html.theme-blueprint .sidebar-link-active:hover {
+  background-color: transparent;
+  background-image: linear-gradient(100deg, color-mix(in srgb, var(--bp-accent) 14%, transparent), var(--bp-accent-soft));
+  color: var(--bp-accent);
+  box-shadow: inset 2px 0 var(--bp-accent), inset 0 1px var(--bp-sheen), 0 0 16px var(--bp-accent-soft);
+}
+
+html.theme-blueprint .sidebar-section-title {
+  color: var(--bp-faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+/* ============================================================================
+   5. 卡片：细线 + 左上/右下 L 形角标记 + 顶部高光
+   ========================================================================== */
+html.theme-blueprint :is(.card, .card-glass, .glass-card, .stat-card) {
+  background-color: var(--bp-panel);
+  background-image:
+    linear-gradient(var(--bp-edge), var(--bp-edge)),
+    linear-gradient(var(--bp-edge), var(--bp-edge)),
+    linear-gradient(var(--bp-edge), var(--bp-edge)),
+    linear-gradient(var(--bp-edge), var(--bp-edge)),
+    linear-gradient(125deg, var(--bp-sheen), transparent 42%);
+  background-size:
+    22px 1px,
+    1px 22px,
+    22px 1px,
+    1px 22px,
+    100% 100%;
+  background-position:
+    left top,
+    left top,
+    right bottom,
+    right bottom,
+    center;
+  background-repeat: no-repeat;
+  border: 1px solid var(--bp-line);
+  border-radius: var(--bp-radius);
+  box-shadow: inset 0 1px var(--bp-sheen), var(--bp-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html.theme-blueprint .stat-card {
+  border-top-color: var(--bp-edge);
+}
+
+html.theme-blueprint :is(.card-hover):hover {
+  border-color: var(--bp-hover-line);
+  box-shadow: inset 0 1px var(--bp-sheen), var(--bp-shadow-card-hover);
+}
+
+html.theme-blueprint :is(.card-header, .card-footer) {
+  border-color: var(--bp-line-soft);
+}
+
+/* ============================================================================
+   6. 统计卡
+   ========================================================================== */
+html.theme-blueprint .stat-icon {
+  border-radius: var(--bp-radius);
+  /* 参考站点用 1px 内描边环代替重底色，保持图标轻量 */
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+html.theme-blueprint .stat-value {
+  font-family: var(--bp-font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: var(--bp-text);
+}
+
+html.theme-blueprint .stat-label {
+  color: var(--bp-muted);
+  font-size: 12.5px;
+}
+
+/* ============================================================================
+   7. 表格
+   ========================================================================== */
+html.theme-blueprint .table-container {
+  border-color: var(--bp-line);
+  border-radius: var(--bp-radius);
+}
+
+html.theme-blueprint .table th {
+  background-color: var(--bp-raised);
+  color: var(--bp-muted);
+  border-bottom-color: var(--bp-line);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+html.theme-blueprint .table td {
+  color: var(--bp-text-soft);
+  border-bottom-color: var(--bp-line-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+html.theme-blueprint .table tbody tr:hover {
+  background-color: var(--bp-raised);
+}
+
+/* ============================================================================
+   8. 按钮
+   ========================================================================== */
+html.theme-blueprint .btn {
+  border-radius: var(--bp-radius);
+  letter-spacing: 0.01em;
+}
+
+html.theme-blueprint .btn-primary {
+  background-image: linear-gradient(180deg, var(--bp-action-start), var(--bp-action-end));
+  border: 1px solid var(--bp-btn-border);
+  color: var(--bp-action-text);
+  box-shadow: inset 0 1px var(--bp-sheen), 0 2px 8px var(--bp-btn-shadow);
+}
+
+html.theme-blueprint .btn-primary:hover {
+  background-image: linear-gradient(180deg, var(--bp-action-hover-start), var(--bp-action-hover-end));
+  box-shadow: inset 0 1px var(--bp-sheen), 0 4px 14px var(--bp-btn-shadow-hover);
+}
+
+html.theme-blueprint .btn-secondary {
+  background-color: var(--bp-panel);
+  border-color: var(--bp-line);
+  color: var(--bp-text-soft);
+  box-shadow: inset 0 1px var(--bp-sheen), var(--bp-shadow-sm);
+}
+
+html.theme-blueprint .btn-secondary:hover {
+  background-color: var(--bp-raised);
+  border-color: var(--bp-hover-line);
+  color: var(--bp-text);
+}
+
+html.theme-blueprint .btn-ghost {
+  color: var(--bp-muted);
+}
+
+html.theme-blueprint .btn-ghost:hover {
+  background-color: var(--bp-raised);
+  color: var(--bp-text);
+}
+
+html.theme-blueprint :is(.btn, .input, .tab, .dropdown-item, .switch):focus-visible {
+  outline: 2px solid var(--bp-accent-soft);
+  outline-offset: 1px;
+}
+
+/* ============================================================================
+   9. 输入控件
+   ========================================================================== */
+html.theme-blueprint .input {
+  background-color: var(--bp-input);
+  border-color: var(--bp-line);
+  border-radius: var(--bp-radius);
+  color: var(--bp-text);
+}
+
+html.theme-blueprint .input::placeholder {
+  color: var(--bp-faint);
+}
+
+html.theme-blueprint .input:focus {
+  border-color: var(--bp-accent);
+  box-shadow: 0 0 0 3px var(--bp-accent-soft);
+}
+
+html.theme-blueprint :is(.input-label, label.input-label) {
+  color: var(--bp-muted);
+}
+
+html.theme-blueprint .input-hint {
+  color: var(--bp-faint);
+}
+
+/* 未套 .input 的原生控件也统一细线与圆角 */
+html.theme-blueprint :is(select, textarea, input[type='text'], input[type='number'], input[type='password'], input[type='email'], input[type='search'], input[type='date'], input[type='datetime-local'], input[type='time']) {
+  font-family: inherit;
+}
+
+/* ============================================================================
+   10. 徽章 / 标签页 / 开关 / 进度
+   ========================================================================== */
+html.theme-blueprint .badge {
+  border-radius: var(--bp-radius-sm);
+  letter-spacing: 0.02em;
+}
+
+html.theme-blueprint .tabs {
+  background-color: var(--bp-raised);
+  border: 1px solid var(--bp-line);
+  border-radius: var(--bp-radius);
+}
+
+html.theme-blueprint .tab {
+  border-radius: var(--bp-radius-sm);
+  color: var(--bp-muted);
+}
+
+html.theme-blueprint .tab-active {
+  background-color: var(--bp-panel);
+  color: var(--bp-accent);
+  box-shadow: inset 0 -2px var(--bp-accent), var(--bp-shadow-sm);
+}
+
+html.theme-blueprint .switch {
+  background-color: var(--bp-sunk);
+  box-shadow: inset 0 0 0 1px var(--bp-line);
+}
+
+html.theme-blueprint .switch-active {
+  background-color: var(--bp-accent);
+  box-shadow: inset 0 0 0 1px var(--bp-btn-border), 0 0 12px var(--bp-accent-soft);
+}
+
+html.theme-blueprint .progress {
+  background-color: var(--bp-sunk);
+}
+
+html.theme-blueprint .progress-bar {
+  background-image: linear-gradient(90deg, var(--bp-action-start), var(--bp-action-end));
+}
+
+/* ============================================================================
+   11. 弹窗 / 对话框 / 下拉 / toast
+   ========================================================================== */
+html.theme-blueprint :is(.modal-content, .dialog-container, .dropdown) {
+  background-color: var(--bp-panel);
+  border: 1px solid var(--bp-line);
+  border-radius: 8px;
+  box-shadow: inset 0 1px var(--bp-sheen), var(--bp-shadow-pop);
+}
+
+html.theme-blueprint :is(.modal-overlay, .dialog-overlay) {
+  background-color: var(--bp-scrim);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+html.theme-blueprint :is(.modal-header, .modal-footer, .dialog-header, .dialog-footer) {
+  border-color: var(--bp-line-soft);
+}
+
+html.theme-blueprint :is(.modal-title, .dialog-title) {
+  font-family: var(--bp-font-display);
+  letter-spacing: 0.015em;
+  color: var(--bp-text);
+}
+
+html.theme-blueprint .dropdown-item {
+  color: var(--bp-text-soft);
+}
+
+html.theme-blueprint .dropdown-item:hover {
+  background-color: var(--bp-raised);
+  color: var(--bp-text);
+}
+
+html.theme-blueprint .toast {
+  background-color: var(--bp-panel);
+  border-color: var(--bp-line);
+  border-radius: 8px;
+  color: var(--bp-text);
+  box-shadow: var(--bp-shadow-pop);
+}
+
+/* ============================================================================
+   12. 页头 / 空状态 / 代码 / 分隔线
+   ========================================================================== */
+html.theme-blueprint .page-title {
+  font-family: var(--bp-font-display);
+  letter-spacing: 0.02em;
+  color: var(--bp-text);
+}
+
+html.theme-blueprint .page-description {
+  color: var(--bp-muted);
+}
+
+html.theme-blueprint .empty-state-icon {
+  color: var(--bp-line);
+}
+
+html.theme-blueprint .empty-state-title {
+  color: var(--bp-text);
+}
+
+html.theme-blueprint .empty-state-description {
+  color: var(--bp-muted);
+}
+
+html.theme-blueprint .divider {
+  background-color: var(--bp-line-soft);
+}
+
+html.theme-blueprint .skeleton {
+  background-color: var(--bp-raised);
+}
+
+html.theme-blueprint .code {
+  background-color: var(--bp-sunk);
+  color: var(--bp-text-soft);
+  border-radius: var(--bp-radius-sm);
+}
+
+html.theme-blueprint .code-block {
+  background-color: var(--bp-sunk);
+  border: 1px solid var(--bp-line);
+  border-radius: var(--bp-radius);
+  color: var(--bp-text-soft);
+}
+
+html.theme-blueprint :is(pre, code, .font-mono) {
+  font-family: var(--bp-font-mono);
+}
+
+/* ============================================================================
+   13. 常用 Tailwind 中性色映射（浅色）
+   ========================================================================== */
+html.theme-blueprint:not(.dark) :is(.bg-white) {
+  background-color: var(--bp-panel);
+}
+
+html.theme-blueprint:not(.dark) :is(.bg-gray-50) {
+  background-color: var(--bp-raised);
+}
+
+html.theme-blueprint:not(.dark) :is(.bg-gray-100) {
+  background-color: var(--bp-sunk);
+}
+
+html.theme-blueprint:not(.dark) :is(.text-gray-900) {
+  color: var(--bp-text);
+}
+
+html.theme-blueprint:not(.dark) :is(.text-gray-700) {
+  color: var(--bp-text-soft);
+}
+
+html.theme-blueprint:not(.dark) :is(.text-gray-600) {
+  color: var(--bp-muted);
+}
+
+html.theme-blueprint:not(.dark) :is(.text-gray-500) {
+  color: var(--bp-muted);
+}
+
+html.theme-blueprint:not(.dark) :is(.text-gray-400) {
+  color: var(--bp-faint);
+}
+
+html.theme-blueprint:not(.dark) :is(.border-gray-100) {
+  border-color: var(--bp-line-soft);
+}
+
+html.theme-blueprint:not(.dark) :is(.border-gray-200) {
+  border-color: var(--bp-line);
+}
+
+html.theme-blueprint:not(.dark) :is(.divide-gray-100) > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--bp-line-soft);
+}
+
+/* 主色系：把上游亮青换成主题深青，避免与图纸风冲突 */
+html.theme-blueprint :is(.text-primary-500, .text-primary-600, .text-primary-700) {
+  color: var(--bp-accent);
+}
+
+html.theme-blueprint :is(.bg-primary-500, .bg-primary-600, .bg-primary-700) {
+  background-color: var(--bp-accent);
+}
+
+html.theme-blueprint :is(.bg-primary-50, .bg-primary-100) {
+  background-color: var(--bp-accent-soft);
+}
+
+html.theme-blueprint :is(.border-primary-500, .border-primary-600) {
+  border-color: var(--bp-accent);
+}
+
+/* ============================================================================
+   14. 常用 Tailwind 中性色映射（深色）
+   ========================================================================== */
+html.theme-blueprint.dark :is(.dark\:bg-dark-950) {
+  background-color: var(--bp-bg);
+}
+
+html.theme-blueprint.dark :is(.dark\:bg-dark-900) {
+  background-color: var(--bp-panel);
+}
+
+html.theme-blueprint.dark :is(.dark\:bg-dark-800) {
+  background-color: var(--bp-panel);
+}
+
+html.theme-blueprint.dark :is(.dark\:bg-dark-700) {
+  background-color: var(--bp-raised);
+}
+
+html.theme-blueprint.dark :is(.dark\:text-white) {
+  color: var(--bp-text);
+}
+
+html.theme-blueprint.dark :is(.dark\:text-gray-100, .dark\:text-gray-200) {
+  color: var(--bp-text);
+}
+
+html.theme-blueprint.dark :is(.dark\:text-gray-300) {
+  color: var(--bp-text-soft);
+}
+
+html.theme-blueprint.dark :is(.dark\:text-dark-400, .dark\:text-dark-500) {
+  color: var(--bp-muted);
+}
+
+html.theme-blueprint.dark :is(.dark\:border-dark-600, .dark\:border-dark-700) {
+  border-color: var(--bp-line);
+}
+
+html.theme-blueprint.dark :is(.dark\:border-dark-800) {
+  border-color: var(--bp-line-soft);
+}
+
+html.theme-blueprint.dark :is(.dark\:text-primary-400, .dark\:text-primary-300) {
+  color: var(--bp-accent);
+}
+
+/* ============================================================================
+   15. 滚动条与选中态
+   ========================================================================== */
+html.theme-blueprint ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html.theme-blueprint ::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--bp-line) 75%, transparent);
+  border-radius: 999px;
+}
+
+html.theme-blueprint ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--bp-line);
+}
+
+html.theme-blueprint ::selection {
+  background-color: var(--bp-accent-soft);
+  color: var(--bp-text);
+}
