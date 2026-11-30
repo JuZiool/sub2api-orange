@@ -634,6 +634,15 @@ html.theme-blueprint :is(.to-primary-400, .to-primary-500, .to-primary-600) {
   --tw-gradient-to: var(--bp-accent-strong);
 }
 
+/* 渐变文字（登录页/侧栏品牌名等）：上游用 scoped `.text-gradient` 内联渐变，
+   上面对 from/to 工具类的映射覆盖不到，这里直接改写渐变本身（青 → 钢蓝） */
+html.theme-blueprint .text-gradient {
+  background-image: linear-gradient(100deg, var(--bp-accent) 0%, var(--bp-blue) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
 /* ============================================================================
    14. 常用 Tailwind 中性色映射（深色）
    ========================================================================== */
