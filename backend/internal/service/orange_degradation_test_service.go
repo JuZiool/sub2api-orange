@@ -15,8 +15,11 @@ import (
 const (
 	orangeDowngradeConfigKey    = "downgrade_test_config_v1"
 	orangeDowngradeLatestKey    = "downgrade_test_latest_v1"
-	orangeDowngradeMaxQuestions = 20
+	orangeDowngradeMaxGroups    = 20
+	orangeDowngradeMaxQuestions = 10
+	orangeDowngradeRunWorkers   = 2
 	orangeDowngradeAnswerLimit  = 4000
+	orangeDowngradeDefaultCron  = "0 * * * *"
 )
 
 type OrangeDowngradeQuestion struct {
@@ -26,22 +29,28 @@ type OrangeDowngradeQuestion struct {
 }
 
 type OrangeDowngradeConfig struct {
-	AccountID       int64                     `json:"account_id"`
-	Model           string                    `json:"model"`
-	ReasoningEffort string                    `json:"reasoning_effort"`
-	CronExpression  string                    `json:"cron_expression"`
-	Questions       []OrangeDowngradeQuestion `json:"questions"`
-	UpdatedAt       time.Time                 `json:"updated_at"`
+	GroupIDs         []int64                   `json:"group_ids"`
+	Model            string                    `json:"model"`
+	ReasoningEffort  string                    `json:"reasoning_effort"`
+	AppendAnswerOnly bool                      `json:"append_answer_only"`
+	CronExpression   string                    `json:"cron_expression"`
+	Questions        []OrangeDowngradeQuestion `json:"questions"`
+	UpdatedAt        time.Time                 `json:"updated_at"`
 }
 
 type OrangeDowngradeResult struct {
+	GroupID        int64     `json:"group_id"`
 	GroupName      string    `json:"group_name"`
+	GroupPlatform  string    `json:"group_platform"`
+	AccountID      int64     `json:"account_id,omitempty"`
+	AccountName    string    `json:"account_name,omitempty"`
 	Prompt         string    `json:"prompt"`
 	Answer         string    `json:"answer"`
 	ExpectedAnswer string    `json:"expected_answer"`
 	Verdict        string    `json:"verdict"`
 	Passed         bool      `json:"passed"`
 	Status         string    `json:"status"`
+	ErrorMessage   string    `json:"error_message,omitempty"`
 	FinishedAt     time.Time `json:"finished_at"`
 }
 
@@ -51,11 +60,10 @@ type OrangeDowngradeLatest struct {
 }
 
 type OrangeDowngradeTestService struct {
-	settings    *OrangeSettingsService
-	tests       *AccountTestService
-	groups      GroupRepository
-	concurrency *ConcurrencyService
-	location    *time.Location
+	settings   *OrangeSettingsService
+	groups     GroupRepository
+	groupTests *OrangeIQGroupTestService
+	location   *time.Location
 
 	cronMu  sync.Mutex
 	cron    *cron.Cron
@@ -63,14 +71,14 @@ type OrangeDowngradeTestService struct {
 	runMu   sync.Mutex
 }
 
-func NewOrangeDowngradeTestService(settings *OrangeSettingsService, tests *AccountTestService, groups GroupRepository, concurrency *ConcurrencyService, cfg *config.Config) *OrangeDowngradeTestService {
+func NewOrangeDowngradeTestService(settings *OrangeSettingsService, groups GroupRepository, groupTests *OrangeIQGroupTestService, cfg *config.Config) *OrangeDowngradeTestService {
 	loc := time.Local
 	if cfg != nil {
 		if parsed, err := time.LoadLocation(cfg.Timezone); err == nil && parsed != nil {
 			loc = parsed
 		}
 	}
-	return &OrangeDowngradeTestService{settings: settings, tests: tests, groups: groups, concurrency: concurrency, location: loc}
+	return &OrangeDowngradeTestService{settings: settings, groups: groups, groupTests: groupTests, location: loc}
 }
 
 func (s *OrangeDowngradeTestService) Config(ctx context.Context) (*OrangeDowngradeConfig, error) {
@@ -79,7 +87,10 @@ func (s *OrangeDowngradeTestService) Config(ctx context.Context) (*OrangeDowngra
 		return nil, err
 	}
 	if strings.TrimSpace(value.CronExpression) == "" {
-		value.CronExpression = "0 * * * *"
+		value.CronExpression = orangeDowngradeDefaultCron
+	}
+	if value.GroupIDs == nil {
+		value.GroupIDs = []int64{}
 	}
 	if value.Questions == nil {
 		value.Questions = []OrangeDowngradeQuestion{}
@@ -92,56 +103,37 @@ func (s *OrangeDowngradeTestService) SaveConfig(ctx context.Context, value Orang
 	value.ReasoningEffort = strings.TrimSpace(value.ReasoningEffort)
 	value.CronExpression = strings.TrimSpace(value.CronExpression)
 	if value.CronExpression == "" {
-		value.CronExpression = "0 * * * *"
+		value.CronExpression = orangeDowngradeDefaultCron
 	}
 	if _, err := cron.ParseStandard(value.CronExpression); err != nil {
 		return nil, fmt.Errorf("invalid cron expression: %w", err)
 	}
-	if value.AccountID <= 0 || value.Model == "" || len(value.Model) > 200 || len(value.Questions) == 0 || len(value.Questions) > orangeDowngradeMaxQuestions {
-		return nil, errors.New("select one account, a model, and 1-20 questions")
+	if value.Model == "" || len(value.Model) > 200 {
+		return nil, errors.New("a model is required")
 	}
-	caps, err := GetOrangeIQTestCapabilities(ctx, s.tests, value.AccountID)
+	groupIDs, err := s.normalizeGroupIDs(ctx, value.GroupIDs)
 	if err != nil {
 		return nil, err
 	}
-	if !caps.Supported {
-		return nil, fmt.Errorf("selected account is not supported: %s", caps.Reason)
-	}
-	modelSupported := false
-	for _, model := range caps.Models {
-		if model.ID == value.Model {
-			modelSupported = true
-			if value.ReasoningEffort != "" {
-				found := false
-				for _, effort := range model.ReasoningEfforts {
-					if effort == value.ReasoningEffort {
-						found = true
-						break
-					}
-				}
-				if !found {
-					return nil, errors.New("reasoning effort is not supported by selected model")
-				}
-			}
-			break
-		}
-	}
-	if !modelSupported {
-		return nil, errors.New("selected model is not supported by account")
+	value.GroupIDs = groupIDs
+	if len(value.Questions) == 0 || len(value.Questions) > orangeDowngradeMaxQuestions {
+		return nil, fmt.Errorf("1-%d questions are required", orangeDowngradeMaxQuestions)
 	}
 	for i := range value.Questions {
-		value.Questions[i].Prompt = strings.TrimSpace(value.Questions[i].Prompt)
-		value.Questions[i].ExpectedAnswer = strings.TrimSpace(value.Questions[i].ExpectedAnswer)
-		if value.Questions[i].MatchMode == "" {
-			value.Questions[i].MatchMode = "integer"
+		question := &value.Questions[i]
+		question.Prompt = strings.TrimSpace(question.Prompt)
+		question.ExpectedAnswer = strings.TrimSpace(question.ExpectedAnswer)
+		if question.MatchMode == "" {
+			question.MatchMode = "integer"
 		}
-		if value.Questions[i].Prompt == "" || value.Questions[i].ExpectedAnswer == "" {
-			return nil, fmt.Errorf("question %d requires a prompt and expected answer", i+1)
-		}
-		if value.Questions[i].MatchMode != "integer" && value.Questions[i].MatchMode != "text" {
+		if question.MatchMode != "integer" && question.MatchMode != "text" {
 			return nil, fmt.Errorf("question %d has an invalid match mode", i+1)
 		}
-		if _, err := orangeIQNormalizeInput(OrangeIQTestInput{AccountID: value.AccountID, Model: value.Model, ReasoningEffort: value.ReasoningEffort, Prompt: value.Questions[i].Prompt, ExpectedAnswer: value.Questions[i].ExpectedAnswer, MatchMode: value.Questions[i].MatchMode, AppendAnswerOnly: true}); err != nil {
+		if _, err := orangeIQNormalizeInput(OrangeIQTestInput{
+			GroupID: value.GroupIDs[0], Model: value.Model, ReasoningEffort: value.ReasoningEffort,
+			Prompt: question.Prompt, ExpectedAnswer: question.ExpectedAnswer, MatchMode: question.MatchMode,
+			AppendAnswerOnly: value.AppendAnswerOnly,
+		}); err != nil {
 			return nil, fmt.Errorf("question %d: %w", i+1, err)
 		}
 	}
@@ -153,8 +145,41 @@ func (s *OrangeDowngradeTestService) SaveConfig(ctx context.Context, value Orang
 	return &value, nil
 }
 
-func (s *OrangeDowngradeTestService) Capabilities(ctx context.Context, accountID int64) (*OrangeIQCapabilities, error) {
-	return GetOrangeIQTestCapabilities(ctx, s.tests, accountID)
+// normalizeGroupIDs rejects duplicates, unknown groups, inactive groups, and
+// platforms the gateway scheduler cannot route the IQ probe through.
+func (s *OrangeDowngradeTestService) normalizeGroupIDs(ctx context.Context, input []int64) ([]int64, error) {
+	if len(input) == 0 {
+		return nil, errors.New("select at least one group")
+	}
+	if len(input) > orangeDowngradeMaxGroups {
+		return nil, fmt.Errorf("select at most %d groups", orangeDowngradeMaxGroups)
+	}
+	if s.groups == nil {
+		return nil, errors.New("group repository is unavailable")
+	}
+	seen := make(map[int64]struct{}, len(input))
+	result := make([]int64, 0, len(input))
+	for _, id := range input {
+		if id <= 0 {
+			return nil, errors.New("invalid group id")
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		group, err := s.groups.GetByIDLite(ctx, id)
+		if err != nil || group == nil {
+			return nil, fmt.Errorf("group %d not found", id)
+		}
+		if group.Status != StatusActive {
+			return nil, fmt.Errorf("group %q is not active", group.Name)
+		}
+		if group.Platform != PlatformComposite && !orangeIQTestSupportedPlatform(group.Platform) {
+			return nil, fmt.Errorf("group %q platform %q is not supported", group.Name, group.Platform)
+		}
+		result = append(result, id)
+	}
+	return result, nil
 }
 
 func (s *OrangeDowngradeTestService) Latest(ctx context.Context) (*OrangeDowngradeLatest, error) {
@@ -168,15 +193,25 @@ func (s *OrangeDowngradeTestService) Latest(ctx context.Context) (*OrangeDowngra
 	return &value, nil
 }
 
+// PublicLatest exposes the latest run only while the display switch is on and
+// strips the account that happened to serve each request.
 func (s *OrangeDowngradeTestService) PublicLatest(ctx context.Context) (*OrangeDowngradeLatest, error) {
 	visible, err := s.settings.IsEnabled(ctx, OrangeSettingDowngradeTestVisibleEnabled)
-	if err != nil && !visible {
+	if err != nil || !visible {
 		return nil, errors.New("downgrade detection is disabled")
 	}
-	if !visible {
-		return nil, errors.New("downgrade detection is disabled")
+	value, err := s.Latest(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return s.Latest(ctx)
+	results := make([]OrangeDowngradeResult, len(value.Results))
+	for i, row := range value.Results {
+		row.AccountID = 0
+		row.AccountName = ""
+		results[i] = row
+	}
+	value.Results = results
+	return value, nil
 }
 
 func (s *OrangeDowngradeTestService) Start() {
@@ -193,7 +228,7 @@ func (s *OrangeDowngradeTestService) Start() {
 		return
 	}
 	s.cron = c
-	expression := "0 * * * *"
+	expression := orangeDowngradeDefaultCron
 	if stored, err := s.Config(context.Background()); err == nil && stored.CronExpression != "" {
 		expression = stored.CronExpression
 	}
@@ -245,7 +280,7 @@ func (s *OrangeDowngradeTestService) tick() {
 	s.nextRun = schedule.Next(time.Now().In(s.location))
 	s.cronMu.Unlock()
 	enabled, err := s.settings.IsEnabled(ctx, OrangeSettingDowngradeTestScheduleEnabled)
-	if err != nil || !enabled || cfg.AccountID <= 0 || cfg.Model == "" || len(cfg.Questions) == 0 {
+	if err != nil || !enabled || !orangeDowngradeConfigRunnable(cfg) {
 		return
 	}
 	if !s.runMu.TryLock() {
@@ -253,45 +288,137 @@ func (s *OrangeDowngradeTestService) tick() {
 	}
 	defer s.runMu.Unlock()
 	if err := s.run(ctx, cfg); err != nil {
-		// Persist a visible failed snapshot rather than silently leaving stale success data.
-		failedAt := time.Now().UTC()
-		_ = s.settings.WriteDocument(ctx, orangeDowngradeLatestKey, OrangeDowngradeLatest{LastRunAt: &failedAt, Results: []OrangeDowngradeResult{{Status: "failed", Verdict: OrangeIQVerdictUnknown, FinishedAt: failedAt}}}, 0)
+		s.writeFailedRun(ctx, err)
 	}
 }
 
-func (s *OrangeDowngradeTestService) run(ctx context.Context, cfg *OrangeDowngradeConfig) error {
-	if cfg == nil {
-		return errors.New("scheduled degradation test is not configured")
+// RunNow lets an administrator validate the saved configuration immediately
+// instead of waiting for the next cron occurrence. The probe runs in the
+// background because one run can span many groups; the admin page polls the
+// latest snapshot for progress.
+func (s *OrangeDowngradeTestService) RunNow(ctx context.Context) error {
+	cfg, err := s.Config(ctx)
+	if err != nil {
+		return err
 	}
-	account, accountErr := s.tests.accountRepo.GetByID(ctx, cfg.AccountID)
-	groupName := "未分组"
-	if accountErr == nil && account != nil && len(account.GroupIDs) > 0 && s.groups != nil {
-		if group, groupErr := s.groups.GetByID(ctx, account.GroupIDs[0]); groupErr == nil && group != nil {
-			groupName = group.Name
+	if !orangeDowngradeConfigRunnable(cfg) {
+		return errors.New("configure groups, a model, and at least one question first")
+	}
+	if !s.runMu.TryLock() {
+		return errors.New("a downgrade detection run is already in progress")
+	}
+	go func() {
+		defer s.runMu.Unlock()
+		runCtx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
+		defer cancel()
+		if err := s.run(runCtx, cfg); err != nil {
+			s.writeFailedRun(runCtx, err)
 		}
-	}
-	runStarted := time.Now().UTC()
-	latest := OrangeDowngradeLatest{LastRunAt: &runStarted, Results: make([]OrangeDowngradeResult, 0, len(cfg.Questions))}
-	for _, question := range cfg.Questions {
-		result, runErr := RunOrangeIQTest(ctx, s.tests, s.concurrency, OrangeIQTestInput{
-			AccountID: cfg.AccountID, Model: cfg.Model, ReasoningEffort: cfg.ReasoningEffort,
-			Prompt: question.Prompt, ExpectedAnswer: question.ExpectedAnswer, MatchMode: question.MatchMode, AppendAnswerOnly: true,
-		})
-		row := OrangeDowngradeResult{GroupName: groupName, Prompt: question.Prompt, ExpectedAnswer: question.ExpectedAnswer, Verdict: OrangeIQVerdictUnknown, Status: "failed", FinishedAt: time.Now().UTC()}
-		if runErr != nil {
-			row.Answer = orangeDowngradePublicAnswer(runErr.Error())
-		} else {
-			row.Answer = orangeDowngradePublicAnswer(result.AnswerText)
-			row.Verdict = result.Verdict
-			row.Status = result.Status
-			row.Passed = result.Verdict == OrangeIQVerdictCorrect
-			row.FinishedAt = result.FinishedAt
-		}
-		latest.Results = append(latest.Results, row)
-	}
+	}()
+	return nil
+}
+
+func (s *OrangeDowngradeTestService) writeFailedRun(ctx context.Context, cause error) {
 	finished := time.Now().UTC()
-	latest.LastRunAt = &finished
+	_ = s.settings.WriteDocument(ctx, orangeDowngradeLatestKey, OrangeDowngradeLatest{
+		LastRunAt: &finished,
+		Results: []OrangeDowngradeResult{{
+			Status: "failed", Verdict: OrangeIQVerdictUnknown,
+			ErrorMessage: orangeDowngradePublicAnswer(cause.Error()), FinishedAt: finished,
+		}},
+	}, 0)
+}
+
+type orangeDowngradeJob struct {
+	groupID  int64
+	qIndex   int
+	question OrangeDowngradeQuestion
+}
+
+func (s *OrangeDowngradeTestService) run(ctx context.Context, cfg *OrangeDowngradeConfig) error {
+	if cfg == nil || !orangeDowngradeConfigRunnable(cfg) {
+		return errors.New("scheduled downgrade detection is not configured")
+	}
+	if s.groupTests == nil {
+		return errors.New("group test service is unavailable")
+	}
+	groups := make([]*Group, 0, len(cfg.GroupIDs))
+	for _, id := range cfg.GroupIDs {
+		group, err := s.groups.GetByIDLite(ctx, id)
+		if err != nil || group == nil {
+			return fmt.Errorf("group %d is unavailable", id)
+		}
+		groups = append(groups, group)
+	}
+
+	jobs := make([]orangeDowngradeJob, 0, len(groups)*len(cfg.Questions))
+	for _, group := range groups {
+		for i, question := range cfg.Questions {
+			jobs = append(jobs, orangeDowngradeJob{groupID: group.ID, qIndex: i, question: question})
+		}
+	}
+	results := make([]OrangeDowngradeResult, len(jobs))
+	for index, job := range jobs {
+		group := groups[index/len(cfg.Questions)]
+		results[index] = OrangeDowngradeResult{
+			GroupID: group.ID, GroupName: group.Name, GroupPlatform: group.Platform,
+			Prompt: job.question.Prompt, ExpectedAnswer: job.question.ExpectedAnswer,
+			Verdict: OrangeIQVerdictUnknown, Status: "failed", FinishedAt: time.Now().UTC(),
+		}
+	}
+
+	work := make(chan int)
+	var wg sync.WaitGroup
+	workers := orangeDowngradeRunWorkers
+	if workers > len(jobs) {
+		workers = len(jobs)
+	}
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for index := range work {
+				results[index] = s.runJob(ctx, jobs[index], results[index], cfg)
+			}
+		}()
+	}
+	for index := range jobs {
+		work <- index
+	}
+	close(work)
+	wg.Wait()
+
+	finished := time.Now().UTC()
+	latest := OrangeDowngradeLatest{LastRunAt: &finished, Results: results}
 	return s.settings.WriteDocument(ctx, orangeDowngradeLatestKey, latest, 0)
+}
+
+func (s *OrangeDowngradeTestService) runJob(ctx context.Context, job orangeDowngradeJob, row OrangeDowngradeResult, cfg *OrangeDowngradeConfig) OrangeDowngradeResult {
+	result, err := s.groupTests.Run(ctx, OrangeIQTestInput{
+		GroupID: job.groupID, Model: cfg.Model, ReasoningEffort: cfg.ReasoningEffort,
+		Prompt: job.question.Prompt, ExpectedAnswer: job.question.ExpectedAnswer,
+		MatchMode: job.question.MatchMode, AppendAnswerOnly: cfg.AppendAnswerOnly,
+	})
+	if err != nil {
+		row.ErrorMessage = orangeDowngradePublicAnswer(err.Error())
+		return row
+	}
+	row.GroupID = result.GroupID
+	row.GroupName = result.GroupName
+	row.GroupPlatform = result.GroupPlatform
+	row.AccountID = result.AccountID
+	row.AccountName = result.AccountName
+	row.Answer = orangeDowngradePublicAnswer(result.AnswerText)
+	row.Status = result.Status
+	row.Verdict = result.Verdict
+	row.Passed = result.Verdict == OrangeIQVerdictCorrect
+	row.FinishedAt = result.FinishedAt
+	row.ErrorMessage = orangeDowngradePublicAnswer(strings.TrimSpace(result.ErrorMessage))
+	return row
+}
+
+func orangeDowngradeConfigRunnable(cfg *OrangeDowngradeConfig) bool {
+	return cfg != nil && len(cfg.GroupIDs) > 0 && strings.TrimSpace(cfg.Model) != "" && len(cfg.Questions) > 0
 }
 
 func nextOrangeDowngradeRun(expression string, now time.Time) time.Time {

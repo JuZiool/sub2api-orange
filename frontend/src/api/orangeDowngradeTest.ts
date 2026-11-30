@@ -7,37 +7,28 @@ export interface OrangeDowngradeQuestion {
 }
 
 export interface OrangeDowngradeConfig {
-  account_id: number
+  group_ids: number[]
   model: string
   reasoning_effort: string
+  append_answer_only: boolean
   cron_expression: string
   questions: OrangeDowngradeQuestion[]
   updated_at?: string
 }
 
-export interface OrangeDowngradeModel {
-  id: string
-  display_name: string
-  reasoning_efforts: string[]
-}
-
-export interface OrangeDowngradeAccountCapabilities {
-  account_id: number
-  account_name: string
-  platform: string
-  supported: boolean
-  reason?: string
-  models: OrangeDowngradeModel[]
-}
-
 export interface OrangeDowngradeResult {
+  group_id: number
   group_name: string
+  group_platform: string
+  account_id?: number
+  account_name?: string
   prompt: string
   answer: string
   expected_answer: string
   verdict: 'correct' | 'incorrect' | 'unknown'
   passed: boolean
   status: string
+  error_message?: string
   finished_at: string
 }
 
@@ -56,9 +47,13 @@ export async function saveOrangeDowngradeConfig(value: OrangeDowngradeConfig): P
   return data
 }
 
-export async function getOrangeDowngradeCapabilities(accountId: number): Promise<OrangeDowngradeAccountCapabilities> {
-  const { data } = await apiClient.get<OrangeDowngradeAccountCapabilities>(`/admin/orange/downgrade-test/accounts/${accountId}/capabilities`)
+export async function getOrangeDowngradeLatestForAdmin(): Promise<OrangeDowngradeLatest> {
+  const { data } = await apiClient.get<OrangeDowngradeLatest>('/admin/orange/downgrade-test/latest')
   return data
+}
+
+export async function runOrangeDowngradeNow(): Promise<void> {
+  await apiClient.post('/admin/orange/downgrade-test/run')
 }
 
 export async function getOrangeDowngradeLatest(): Promise<OrangeDowngradeLatest> {

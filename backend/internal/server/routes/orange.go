@@ -71,6 +71,7 @@ func RegisterOrangeRoutes(
 		admin.POST("/orange/iq-test", h.Admin.OrangeIQGroupTest.Run)
 		admin.GET("/orange/downgrade-test/config", h.Admin.OrangeDowngradeTest.GetConfig)
 		admin.PUT("/orange/downgrade-test/config", h.Admin.OrangeDowngradeTest.SaveConfig)
-		admin.GET("/orange/downgrade-test/accounts/:id/capabilities", h.Admin.OrangeDowngradeTest.Capabilities)
+		admin.GET("/orange/downgrade-test/latest", h.Admin.OrangeDowngradeTest.Latest)
+		admin.POST("/orange/downgrade-test/run", h.Admin.OrangeDowngradeTest.RunNow)
 	}
 }

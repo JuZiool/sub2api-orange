@@ -2,7 +2,6 @@ package admin
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
@@ -46,18 +45,24 @@ func (h *OrangeDowngradeTestHandler) SaveConfig(c *gin.Context) {
 	response.Success(c, saved)
 }
 
-func (h *OrangeDowngradeTestHandler) Capabilities(c *gin.Context) {
-	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || accountID <= 0 {
-		response.BadRequest(c, "invalid account id")
-		return
-	}
-	value, err := h.tests.Capabilities(c.Request.Context(), accountID)
+// Latest returns the last run with the account that served each probe; the
+// public endpoint removes those fields.
+func (h *OrangeDowngradeTestHandler) Latest(c *gin.Context) {
+	value, err := h.tests.Latest(c.Request.Context())
 	if err != nil {
-		response.ErrorFrom(c, err)
+		response.InternalError(c, "failed to load downgrade test results")
 		return
 	}
 	response.Success(c, value)
+}
+
+// RunNow starts one background probe with the saved configuration.
+func (h *OrangeDowngradeTestHandler) RunNow(c *gin.Context) {
+	if err := h.tests.RunNow(c.Request.Context()); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"started": true})
 }
 
 func (h *OrangeDowngradeTestHandler) PublicLatest(c *gin.Context) {

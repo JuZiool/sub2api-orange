@@ -678,12 +678,11 @@ func ProvideScheduledTestRunnerService(
 
 func ProvideOrangeDowngradeTestService(
 	settingService *SettingService,
-	tests *AccountTestService,
 	groups GroupRepository,
-	concurrency *ConcurrencyService,
+	groupTests *OrangeIQGroupTestService,
 	cfg *config.Config,
 ) *OrangeDowngradeTestService {
-	svc := NewOrangeDowngradeTestService(NewOrangeSettingsService(settingService), tests, groups, concurrency, cfg)
+	svc := NewOrangeDowngradeTestService(NewOrangeSettingsService(settingService), groups, groupTests, cfg)
 	svc.Start()
 	return svc
 }
