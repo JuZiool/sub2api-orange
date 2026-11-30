@@ -66,8 +66,7 @@ func RegisterOrangeRoutes(
 		admin.GET("/orange/groups/profit", h.Setting.OrangeAdminGroupProfit)
 		admin.PUT("/orange/groups/:id/upstream-rate", h.Setting.OrangeAdminUpdateGroupUpstreamRate)
 
-		// Orange 特有：IQ 能力读取与单账号测试只使用指定账号，不走调度选号。
-		admin.GET("/orange/iq-test/accounts/:id/capabilities", h.Admin.Account.OrangeIQTestCapabilities)
-		admin.POST("/orange/iq-test", h.Admin.Account.OrangeIQTest)
+		// Orange 特有：IQ 测试按所选分组走真实调度器，结果返回实际命中账号。
+		admin.POST("/orange/iq-test", h.Admin.OrangeIQGroupTest.Run)
 	}
 }

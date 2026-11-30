@@ -30,12 +30,14 @@ var orangeIQTestSlots = make(chan struct{}, orangeIQTestMaxConcurrent)
 
 type OrangeIQTestInput struct {
 	AccountID        int64
+	GroupID          int64
 	Model            string
 	ReasoningEffort  string
 	Prompt           string
 	ExpectedAnswer   string
 	MatchMode        string
 	AppendAnswerOnly bool
+	slotAlreadyHeld  bool
 }
 
 type OrangeIQModel struct {
@@ -55,8 +57,13 @@ type OrangeIQCapabilities struct {
 }
 
 type OrangeIQTestResult struct {
+	GroupID            int64     `json:"group_id"`
+	GroupName          string    `json:"group_name"`
+	GroupPlatform      string    `json:"group_platform"`
 	AccountID          int64     `json:"account_id"`
 	AccountName        string    `json:"account_name"`
+	AccountType        string    `json:"account_type"`
+	AccountPlatform    string    `json:"account_platform"`
 	Platform           string    `json:"platform"`
 	RequestedModel     string    `json:"requested_model"`
 	SentModel          string    `json:"sent_model,omitempty"`
@@ -217,15 +224,17 @@ func RunOrangeIQTest(parent context.Context, tests *AccountTestService, concurre
 	default:
 		return nil, errors.New("iq test capacity is busy")
 	}
-	slot, err := concurrency.AcquireAccountSlot(ctx, account.ID, account.Concurrency)
-	if err != nil {
-		return nil, errors.New("account concurrency slot unavailable")
-	}
-	if slot == nil || !slot.Acquired {
-		return nil, errors.New("account is at its concurrency limit")
-	}
-	if slot.ReleaseFunc != nil {
-		defer slot.ReleaseFunc()
+	if !normalized.slotAlreadyHeld {
+		slot, err := concurrency.AcquireAccountSlot(ctx, account.ID, account.Concurrency)
+		if err != nil {
+			return nil, errors.New("account concurrency slot unavailable")
+		}
+		if slot == nil || !slot.Acquired {
+			return nil, errors.New("account is at its concurrency limit")
+		}
+		if slot.ReleaseFunc != nil {
+			defer slot.ReleaseFunc()
+		}
 	}
 
 	observation := &orangeIQUpstreamObservation{cancel: cancel}
@@ -327,8 +336,8 @@ func orangeIQNormalizeInput(input OrangeIQTestInput) (OrangeIQTestInput, error) 
 	input.Prompt = strings.TrimSpace(input.Prompt)
 	input.ExpectedAnswer = strings.TrimSpace(input.ExpectedAnswer)
 	input.MatchMode = strings.TrimSpace(input.MatchMode)
-	if input.AccountID <= 0 || input.Model == "" || len(input.Model) > 200 || input.Prompt == "" || input.ExpectedAnswer == "" {
-		return input, errors.New("account, model, prompt and expected answer are required")
+	if (input.AccountID <= 0 && input.GroupID <= 0) || (input.AccountID > 0 && input.GroupID > 0) || input.Model == "" || len(input.Model) > 200 || input.Prompt == "" || input.ExpectedAnswer == "" {
+		return input, errors.New("group or account target, model, prompt and expected answer are required")
 	}
 	if !utf8.ValidString(input.Prompt) || utf8.RuneCountInString(input.Prompt)+boolRuneCount(input.AppendAnswerOnly, orangeIQAnswerSuffix) > OrangeIQTestPromptLimit {
 		return input, errors.New("prompt exceeds the 8192 character limit")

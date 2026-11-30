@@ -43,6 +43,7 @@ type AdminHandlers struct {
 	Affiliate              *admin.AffiliateHandler
 	Compliance             *admin.ComplianceHandler
 	AuditLog               *admin.AuditLogHandler
+	OrangeIQGroupTest      *admin.OrangeIQGroupTestHandler // Orange 特有：分组调度 IQ 测试。
 }
 
 // Handlers contains all HTTP handlers

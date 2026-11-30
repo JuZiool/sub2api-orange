@@ -91,6 +91,25 @@ func TestOrangeIQNormalizeInputCharacterLimits(t *testing.T) {
 	}
 }
 
+func TestOrangeIQNormalizeAcceptsGroupTargetOnly(t *testing.T) {
+	input := OrangeIQTestInput{GroupID: 7, Model: "model", Prompt: "prompt", ExpectedAnswer: "21", MatchMode: "integer"}
+	if _, err := orangeIQNormalizeInput(input); err != nil {
+		t.Fatalf("expected group target to pass: %v", err)
+	}
+	input.AccountID = 3
+	if _, err := orangeIQNormalizeInput(input); err == nil {
+		t.Fatal("expected account_id and group_id together to be rejected")
+	}
+	input.GroupID = 0
+	if _, err := orangeIQNormalizeInput(input); err != nil {
+		t.Fatalf("expected account-only internal execution to remain valid: %v", err)
+	}
+	input.AccountID = 0
+	if _, err := orangeIQNormalizeInput(input); err == nil {
+		t.Fatal("expected request without an account or group target to be rejected")
+	}
+}
+
 func TestOrangeIQNormalizeEffortIsModelAware(t *testing.T) {
 	if got, err := OrangeIQNormalizeEffort(PlatformOpenAI, "gpt-5.4", "low"); err != nil || got != "low" {
 		t.Fatalf("expected supported low effort, got %q, %v", got, err)

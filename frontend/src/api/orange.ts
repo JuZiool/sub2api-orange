@@ -319,25 +319,14 @@ export async function updateOrangeGroupUpstreamRate(
   }
 }
 
-export interface OrangeIQModel {
-  id: string
-  display_name: string
-  reasoning_efforts: string[]
-}
-
-export interface OrangeIQCapabilities {
-  account_id: number
-  account_name: string
-  platform: string
-  supported: boolean
-  reason?: string
-  model_source: 'local_fallback' | 'local_catalog' | 'account_catalog'
-  models: OrangeIQModel[]
-}
-
 export interface OrangeIQTestResult {
+  group_id: number
+  group_name: string
+  group_platform: string
   account_id: number
   account_name: string
+  account_type: string
+  account_platform: string
   platform: string
   requested_model: string
   sent_model?: string
@@ -364,24 +353,13 @@ export interface OrangeIQTestResult {
 }
 
 export interface OrangeIQTestRequest {
-  account_id: number
+  group_id: number
   model: string
   reasoning_effort?: string
   prompt: string
   expected_answer: string
   match_mode: 'integer' | 'text'
   append_answer_only: boolean
-}
-
-export async function getOrangeIQTestCapabilities(
-  accountId: number,
-  options: { signal?: AbortSignal } = {}
-): Promise<OrangeIQCapabilities> {
-  const { data } = await apiClient.get<OrangeIQCapabilities>(
-    `/admin/orange/iq-test/accounts/${accountId}/capabilities`,
-    { timeout: 15000, signal: options.signal }
-  )
-  return data
 }
 
 export async function runOrangeIQTest(
