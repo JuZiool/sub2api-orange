@@ -370,6 +370,7 @@ import Select from '@/components/common/Select.vue'
 import ModelDistributionChart from '@/components/charts/ModelDistributionChart.vue'
 import TokenUsageTrend from '@/components/charts/TokenUsageTrend.vue'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
+import { orangeTodayRange } from '@/features/date-range-defaults' // Orange 特有：默认时间范围「今天」；无该功能时行为与上游一致
 
 import {
   Chart as ChartJS,
@@ -418,23 +419,10 @@ let usersTrendLoadSeq = 0
 let rankingLoadSeq = 0
 const rankingLimit = 12
 
-// Helper function to format date in local timezone
-const formatLocalDate = (date: Date): string => {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
-const getLast24HoursRangeDates = (): { start: string; end: string } => {
-  const end = new Date()
-  const start = new Date(end.getTime() - 24 * 60 * 60 * 1000)
-  return {
-    start: formatLocalDate(start),
-    end: formatLocalDate(end)
-  }
-}
-
 // Date range
 const granularity = ref<'day' | 'hour'>('hour')
-const defaultRange = getLast24HoursRangeDates()
+// Orange 特有：默认时间范围改为「今天」（上游为近 24 小时）；实现见 features/date-range-defaults
+const defaultRange = orangeTodayRange()
 const startDate = ref(defaultRange.start)
 const endDate = ref(defaultRange.end)
 

@@ -98,7 +98,9 @@ vi.mock('@/stores/app', () => ({
   }),
 }))
 
-vi.mock('@/utils/format', () => ({
+vi.mock('@/utils/format', async (importOriginal) => ({
+  // Orange 特有：默认时间范围「今天」依赖 formatDateLocalInput，保留真实实现，只覆盖 formatReasoningEffort
+  ...(await importOriginal<typeof import('@/utils/format')>()),
   formatReasoningEffort: (value: string | null | undefined) => value ?? '-',
 }))
 
@@ -434,10 +436,10 @@ describe('admin UsageView distribution metric toggles', () => {
 
     expect(getSnapshotV2).toHaveBeenCalledTimes(1)
     const now = new Date()
-    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000)
+    const today = formatLocalDate(now)
     expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({
-      start_date: formatLocalDate(yesterday),
-      end_date: formatLocalDate(now),
+      start_date: today,
+      end_date: today,
       granularity: 'hour'
     }))
 
