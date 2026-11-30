@@ -277,13 +277,18 @@ func RunOrangeIQTest(parent context.Context, tests *AccountTestService, concurre
 		result.ErrorCode, result.ErrorMessage = orangeIQExecutionError(testErr, eventError)
 		return result, nil
 	}
+	if completion.refused || orangeIQLooksLikeRefusal(answer) {
+		result.ErrorCode, result.ErrorMessage = "refused", "模型拒绝回答，无法判题。"
+		return result, nil
+	}
+	judgment := JudgeOrangeIQAnswer(answer, normalized.ExpectedAnswer, normalized.MatchMode)
+	if orangeIQApplyDetectedAnswer(result, judgment, eventComplete, completion.complete) {
+		return result, nil
+	}
 	if !eventComplete || !completion.complete {
 		result.ErrorCode, result.ErrorMessage = "incomplete_response", "未观察到可靠的上游完整结束标记，无法判题。"
 		if completion.truncated {
 			result.ErrorCode, result.ErrorMessage = "truncated", "上游输出达到长度限制，无法判题。"
-		}
-		if completion.refused || orangeIQLooksLikeRefusal(answer) {
-			result.ErrorCode, result.ErrorMessage = "refused", "模型拒绝回答，无法判题。"
 		}
 		return result, nil
 	}
@@ -291,7 +296,6 @@ func RunOrangeIQTest(parent context.Context, tests *AccountTestService, concurre
 		result.ErrorCode, result.ErrorMessage = "empty_answer", "上游返回空回答。"
 		return result, nil
 	}
-	judgment := JudgeOrangeIQAnswer(answer, normalized.ExpectedAnswer, normalized.MatchMode)
 	result.Status = "completed"
 	result.Verdict = judgment.Verdict
 	result.ExtractedAnswer = judgment.Extracted
@@ -299,6 +303,23 @@ func RunOrangeIQTest(parent context.Context, tests *AccountTestService, concurre
 	result.MatchedBy = judgment.MatchedBy
 	result.CompletionVerified = true
 	return result, nil
+}
+
+func orangeIQApplyDetectedAnswer(result *OrangeIQTestResult, judgment OrangeIQJudgment, eventComplete, upstreamComplete bool) bool {
+	if result == nil || judgment.Verdict != OrangeIQVerdictCorrect {
+		return false
+	}
+	result.Status = "completed"
+	result.Verdict = judgment.Verdict
+	result.ExtractedAnswer = judgment.Extracted
+	result.JudgmentReason = judgment.Reason
+	result.MatchedBy = judgment.MatchedBy
+	result.CompletionVerified = eventComplete && upstreamComplete
+	if !result.CompletionVerified {
+		result.ErrorCode = "answer_detected_in_incomplete_response"
+		result.ErrorMessage = "检测到标准答案；上游回答虽未完整结束，本次仍按要求计为正确。"
+	}
+	return true
 }
 
 func orangeIQNormalizeInput(input OrangeIQTestInput) (OrangeIQTestInput, error) {

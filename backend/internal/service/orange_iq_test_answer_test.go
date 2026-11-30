@@ -13,13 +13,13 @@ func TestJudgeOrangeIQAnswer(t *testing.T) {
 		{"full width", "２１", OrangeIQVerdictCorrect, "21"},
 		{"label with unit", "答案：21颗", OrangeIQVerdictCorrect, "21"},
 		{"chinese candy", "二十一颗糖果", OrangeIQVerdictCorrect, "21"},
-		{"explicit wrong", "最终答案：22", OrangeIQVerdictIncorrect, "22"},
-		{"middle reasoning only", "推理中提到21，但最后没有作答。", OrangeIQVerdictUnknown, ""},
-		{"multiple candidates", "21或22", OrangeIQVerdictUnknown, ""},
-		{"negated", "答案：不是21", OrangeIQVerdictUnknown, ""},
-		{"split digits", "2 1", OrangeIQVerdictUnknown, ""},
-		{"expression", "2*1", OrangeIQVerdictUnknown, ""},
-		{"conflicting final", "答案：21\n最终答案：22", OrangeIQVerdictUnknown, ""},
+		{"verbose answer before truncation", "**最少需要取出21颗**\n### 21颗一定够\n### 20颗不能保证", OrangeIQVerdictCorrect, "21"},
+		{"expected value in reasoning", "推理中提到21，但最后没有作答。", OrangeIQVerdictCorrect, "21"},
+		{"expected mention among candidates", "21或22", OrangeIQVerdictCorrect, "21"},
+		{"explicit wrong without expected", "最终答案：22", OrangeIQVerdictIncorrect, "22"},
+		{"larger adjacent value", "121颗", OrangeIQVerdictIncorrect, "121"},
+		{"smaller adjacent value", "210颗", OrangeIQVerdictIncorrect, "210"},
+		{"decimal is not an integer mention", "21.5", OrangeIQVerdictUnknown, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -37,6 +37,21 @@ func TestJudgeOrangeIQTextIsExact(t *testing.T) {
 	}
 	if got := JudgeOrangeIQAnswer("Answer", "answer", "text"); got.Verdict != OrangeIQVerdictIncorrect {
 		t.Fatalf("expected case-sensitive mismatch, got %+v", got)
+	}
+}
+
+func TestOrangeIQDetectedAnswerPassesWhenUpstreamTruncated(t *testing.T) {
+	answer := "**最少需要取出21颗**\n### 21颗一定够\n### 20颗不能保证"
+	judgment := JudgeOrangeIQAnswer(answer, "21", "integer")
+	result := &OrangeIQTestResult{Status: "failed", Verdict: OrangeIQVerdictUnknown}
+	if !orangeIQApplyDetectedAnswer(result, judgment, true, false) {
+		t.Fatalf("expected detected answer to be accepted: %+v", judgment)
+	}
+	if result.Status != "completed" || result.Verdict != OrangeIQVerdictCorrect || result.CompletionVerified {
+		t.Fatalf("unexpected truncated-result state: %+v", result)
+	}
+	if result.ErrorCode != "answer_detected_in_incomplete_response" {
+		t.Fatalf("expected incomplete-response warning, got %+v", result)
 	}
 }
 

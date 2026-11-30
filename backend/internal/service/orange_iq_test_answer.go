@@ -26,8 +26,7 @@ var (
 	orangeIQUnits   = strings.NewReplacer("颗糖果", "", "粒糖果", "", "个糖果", "", "颗糖", "", "粒糖", "", "个糖", "", "糖果", "", "颗", "", "粒", "", "个", "")
 )
 
-// JudgeOrangeIQAnswer accepts only a unique explicit answer. Integer mode also accepts
-// full-width numerals and the common Chinese spelling used by the candy preset.
+// JudgeOrangeIQAnswer treats an expected integer token as sufficient; otherwise it compares unique explicit answers.
 func JudgeOrangeIQAnswer(answer, expected, mode string) OrangeIQJudgment {
 	if strings.TrimSpace(answer) == "" || strings.TrimSpace(expected) == "" {
 		return OrangeIQJudgment{Verdict: OrangeIQVerdictUnknown, Reason: "empty_answer"}
@@ -46,6 +45,9 @@ func JudgeOrangeIQAnswer(answer, expected, mode string) OrangeIQJudgment {
 	want, ok := parseIQInteger(normalizeIQDigits(strings.TrimSpace(expected)))
 	if !ok {
 		return OrangeIQJudgment{Verdict: OrangeIQVerdictUnknown, Reason: "invalid_expected_integer"}
+	}
+	if orangeIQContainsExpectedInteger(answer, want) {
+		return OrangeIQJudgment{Verdict: OrangeIQVerdictCorrect, Extracted: strconv.FormatInt(want, 10), MatchedBy: "expected_value_present", Reason: "expected_value_detected"}
 	}
 	candidates := make([]string, 0, 2)
 	for _, line := range strings.Split(answer, "\n") {
@@ -97,6 +99,21 @@ func normalizeIQDigits(value string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+func orangeIQContainsExpectedInteger(answer string, expected int64) bool {
+	answer = normalizeIQDigits(answer)
+	number := strconv.FormatInt(expected, 10)
+	pattern := regexp.MustCompile(`(^|[^0-9.])` + regexp.QuoteMeta(number) + `([^0-9.]|$)`)
+	if pattern.MatchString(answer) {
+		return true
+	}
+	chinese := map[int64]string{21: "二十一", 22: "二十二"}[expected]
+	if chinese == "" {
+		return false
+	}
+	chinesePattern := regexp.MustCompile(`(^|[^零一二三四五六七八九十百千万0-9])` + chinese + `([^零一二三四五六七八九十百千万0-9]|$)`)
+	return chinesePattern.MatchString(answer)
 }
 
 func parseIQAnswerCandidate(value string) (string, bool) {

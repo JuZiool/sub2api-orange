@@ -279,7 +279,7 @@
                   <details v-if="row.result?.answer_text">
                     <summary class="cursor-pointer text-primary-700 dark:text-primary-300">{{ t('orangeIQTest.results.showRaw') }}</summary>
                     <pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-3 text-xs dark:bg-dark-800">{{ row.result.answer_text }}</pre>
-                    <p class="mt-2 text-xs text-gray-500">{{ row.result.judgment_reason || row.result.error_message || '' }}</p>
+                    <p class="mt-2 text-xs text-gray-500">{{ row.result.error_message || row.result.judgment_reason || '' }}</p>
                   </details>
                   <span v-else class="text-gray-400">{{ row.error || row.result?.error_message || t('orangeIQTest.results.noAnswer') }}</span>
                 </td>
