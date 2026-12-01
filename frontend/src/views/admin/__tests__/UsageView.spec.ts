@@ -510,6 +510,11 @@ describe('admin UsageView request ID column visibility', () => {
     await wrapper.vm.$nextTick()
 
     const usageTable = wrapper.findComponent(UsageTableStub)
+    // Orange 特有：类型与计费模式合并为「计费」列
+    const columnKeys = (usageTable.props('columns') as Array<{ key: string }>).map((column) => column.key)
+    expect(columnKeys).toContain('billing')
+    expect(columnKeys).not.toContain('stream')
+    expect(columnKeys).not.toContain('billing_mode')
     expect(usageTable.props('columns')).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ key: 'request_id' })]),
     )

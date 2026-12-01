@@ -137,25 +137,13 @@
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
 
-        <template #cell-stream="{ row }">
-          <div class="flex flex-wrap items-center gap-1">
-            <span data-testid="request-type-badge" class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getRequestTypeBadgeClass(row)">
-              {{ getRequestTypeLabel(row) }}
-            </span>
-            <span
-              v-if="row.native_compaction_v2"
-              data-testid="native-compaction-badge"
-              class="inline-flex items-center rounded bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-800 dark:bg-teal-900 dark:text-teal-200"
-            >
-              {{ t('usage.nativeCompactionV2') }}
-            </span>
-          </div>
-        </template>
-
-        <template #cell-billing_mode="{ row }">
-          <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getBillingModeBadgeClass(getDisplayBillingMode(row))">
-            {{ getBillingModeLabel(getDisplayBillingMode(row), t) }}
-          </span>
+        <!-- Orange 特有：「类型」与「计费模式」合并为「计费」列（实现见 features/usage-display）；无该配置时行为与上游一致 -->
+        <template #cell-billing="{ row }">
+          <UsageBillingCell
+            :row="row"
+            :request-type-label="getRequestTypeLabel(row)"
+            :request-type-class="getRequestTypeBadgeClass(row)"
+          />
         </template>
 
         <template #cell-tokens="{ row }">
@@ -585,10 +573,7 @@ import {
 } from '@/utils/latencyHealth'
 import {
   BILLING_MODE_TOKEN,
-  getBillingModeLabel,
-  getBillingModeBadgeClass,
   isImageUsage,
-  getDisplayBillingMode,
   imageUnitPrice,
 } from '@/utils/billingMode'
 import {
@@ -617,8 +602,8 @@ import DataTable from '@/components/common/DataTable.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import Icon from '@/components/icons/Icon.vue'
-// Orange 特有：使用记录 Orange 展示（缓存命中率 / 长上下文标记位置）集中到 features/usage-display；无该配置时行为与上游一致
-import { ORANGE_INLINE_LONG_CONTEXT_MARKER, UsageCacheHitRate, UsageLongContextMarker } from '@/features/usage-display'
+// Orange 特有：使用记录 Orange 展示（缓存命中率 / 长上下文标记位置 / 计费列合并）集中到 features/usage-display；无该配置时行为与上游一致
+import { ORANGE_INLINE_LONG_CONTEXT_MARKER, UsageBillingCell, UsageCacheHitRate, UsageLongContextMarker } from '@/features/usage-display'
 import { fetchBatch, getEntry } from '@/utils/ipGeoLookup'
 import type { AdminUsageLog } from '@/types'
 import type { Column } from '@/components/common/types'

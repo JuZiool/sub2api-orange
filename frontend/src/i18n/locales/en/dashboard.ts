@@ -448,6 +448,8 @@ export default {
     inboundEndpoint: 'Inbound Endpoint',
     upstreamEndpoint: 'Upstream Endpoint',
     type: 'Type',
+    // Orange 特有：「类型」与「计费模式」合并后的列名
+    billing: 'Billing',
     tokens: 'Tokens',
     cost: 'Cost',
     firstToken: 'First Token',

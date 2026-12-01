@@ -107,7 +107,7 @@ const DataTableStub = {
       <div v-for="row in data" :key="row.request_id" :data-request-id="row.request_id">
         <slot name="cell-model" :row="row" :value="row.model" />
         <slot name="cell-reasoning_effort" :row="row" :value="row.reasoning_effort" />
-        <slot name="cell-billing_mode" :row="row" />
+        <slot name="cell-billing" :row="row" />
         <slot name="cell-tokens" :row="row" />
         <slot name="cell-latency" :row="row" />
         <slot name="cell-cost" :row="row" />
@@ -314,7 +314,7 @@ describe('admin UsageTable tooltip', () => {
       template: `
         <div>
           <div v-for="row in data" :key="row.request_id">
-            <slot name="cell-stream" :row="row" />
+            <slot name="cell-billing" :row="row" />
           </div>
         </div>
       `,
@@ -356,6 +356,63 @@ describe('admin UsageTable tooltip', () => {
     expect(requestBadges[1].text()).toBe('Sync')
     expect(wrapper.findAll('[data-testid="native-compaction-badge"]')).toHaveLength(1)
     expect(wrapper.get('[data-testid="native-compaction-badge"]').text()).toBe('Compaction')
+  })
+
+  it('renders request type and billing mode as two stacked badges in the merged billing cell', () => {
+    const DataTableBillingStub = {
+      props: ['data'],
+      template: `
+        <div>
+          <div v-for="row in data" :key="row.request_id" :data-request-id="row.request_id">
+            <slot name="cell-billing" :row="row" />
+          </div>
+        </div>
+      `,
+    }
+    const wrapper = mount(UsageTable, {
+      props: {
+        data: [
+          {
+            ...baseImageRow,
+            request_id: 'req-billing-token',
+            request_type: 'stream',
+            stream: true,
+            billing_mode: 'token',
+            image_count: 0,
+          },
+          {
+            ...baseImageRow,
+            request_id: 'req-billing-image',
+            request_type: 'sync',
+            stream: false,
+            billing_mode: null,
+            image_count: 2,
+          },
+        ],
+        loading: false,
+        columns: [],
+      },
+      global: {
+        stubs: {
+          DataTable: DataTableBillingStub,
+          EmptyState: true,
+          Icon: true,
+          Teleport: true,
+        },
+      },
+    })
+
+    const tokenCell = wrapper.get('[data-request-id="req-billing-token"] [data-testid="usage-billing-cell"]')
+    const tokenBadges = tokenCell.findAll('[data-testid="request-type-badge"], [data-testid="billing-mode-badge"]')
+    expect(tokenBadges).toHaveLength(2)
+    expect(tokenBadges[0].attributes('data-testid')).toBe('request-type-badge')
+    expect(tokenBadges[0].text()).toBe('Stream')
+    expect(tokenBadges[1].attributes('data-testid')).toBe('billing-mode-badge')
+    expect(tokenBadges[1].text()).toBe('Token')
+
+    // 历史图片记录缺 billing_mode 时，合并单元格仍按 image_count 推导为图片计费
+    const imageCell = wrapper.get('[data-request-id="req-billing-image"] [data-testid="usage-billing-cell"]')
+    expect(imageCell.get('[data-testid="billing-mode-badge"]').text()).toBe('Image')
   })
 
   it.each([
@@ -996,7 +1053,7 @@ const DataTableStubWithUser = {
         <slot name="cell-user" :row="row" />
         <slot name="cell-model" :row="row" :value="row.model" />
         <slot name="cell-reasoning_effort" :row="row" :value="row.reasoning_effort" />
-        <slot name="cell-billing_mode" :row="row" />
+        <slot name="cell-billing" :row="row" />
         <slot name="cell-tokens" :row="row" />
         <slot name="cell-cost" :row="row" />
       </div>

@@ -221,7 +221,12 @@ describe('user UsageView', () => {
     const wrapper = mountUsageView()
     await flushPromises()
 
-    expect(wrapper.findComponent(UsageTable).props('columns').map((column: { key: string }) => column.key)).toContain('latency')
+    const columnKeys = wrapper.findComponent(UsageTable).props('columns').map((column: { key: string }) => column.key)
+    expect(columnKeys).toContain('latency')
+    // Orange 特有：类型与计费模式合并为「计费」列
+    expect(columnKeys).toContain('billing')
+    expect(columnKeys).not.toContain('stream')
+    expect(columnKeys).not.toContain('billing_mode')
     expect(query).toHaveBeenCalled()
     expect(getStats).toHaveBeenCalled()
     expect(getDashboardModels).toHaveBeenCalled()
