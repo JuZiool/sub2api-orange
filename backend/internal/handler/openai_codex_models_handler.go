@@ -215,8 +215,8 @@ func (h *OpenAIGatewayHandler) writeLocalCodexModelsFallback(c *gin.Context, gro
 	// The client gets a 200, so this is the only signal that the upstream
 	// /models endpoint is unusable for the group.
 	reqLog.Warn("openai.codex_models_local_fallback_served", zap.NamedError("upstream_error", upstreamErr))
-	h.writeCodexModelsResponse(c, group, manifest)
-	return true
+	// Orange 特有：链式密钥合并目录后写 ETag；普通密钥沿用上游响应。
+	return h.orangeWriteLocalCodexModelsFallback(c, group, manifest)
 }
 
 // writeCodexModelsResponse records the ETag the group's manifest is served with,
