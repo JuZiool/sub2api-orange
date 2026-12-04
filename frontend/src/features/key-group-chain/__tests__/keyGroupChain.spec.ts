@@ -46,6 +46,10 @@ import {
   handleKeyGroupChainGroupChange
 } from '../useKeyGroupChain'
 import { keysAPI } from '../api'
+import {
+  aggregateGroupOptionsForPriority,
+  replaceAggregateGroupAtPriority
+} from '../chain'
 import type { ApiKey, Group } from '@/types'
 import type { GroupOptionView } from '../types'
 
@@ -154,6 +158,64 @@ describe('fallback picker', () => {
     await flushPromises()
     expect(put).toHaveBeenCalledWith('/keys/1/group-chain', { group_ids: [], mode: 'fallback' })
     expect(showSuccess).toHaveBeenCalledWith('keys.fallbackGroupChangedSuccess')
+    wrapper.unmount()
+  })
+})
+
+describe('aggregate group selection', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  it('limits candidates to the same platform and subscription type without duplicates', () => {
+    const options = [
+      ...groupOptions,
+      { ...groupOptions[0], value: 4, label: 'D' },
+      { ...groupOptions[0], value: 5, label: 'E', subscriptionType: 'flex' }
+    ]
+    const candidates = aggregateGroupOptionsForPriority(options, [1, 2], 1)
+    expect(candidates.map((option) => option.value)).toEqual([2, 4])
+  })
+
+  it('replaces one priority in place and rejects duplicate or invalid replacements', () => {
+    expect(replaceAggregateGroupAtPriority([1, 2, 4], 1, 5)).toEqual([1, 5, 4])
+    expect(replaceAggregateGroupAtPriority([1, 2, 4], 1, 4)).toBeNull()
+    expect(replaceAggregateGroupAtPriority([1, 2], 3, 5)).toBeNull()
+  })
+
+  it('saves a selected row member while preserving the other priorities', async () => {
+    put.mockResolvedValue({ data: {} })
+    const options = [
+      ...groupOptions,
+      { ...groupOptions[0], value: 4, label: 'D' }
+    ]
+    const wrapper = mount(KeyGroupChainRowCell, {
+      props: {
+        row: row({
+          group_chain_mode: 'aggregate',
+          groups: [
+            { group_id: 1, priority: 1, group: { id: 1, name: 'A', platform: 'anthropic' } },
+            { group_id: 2, priority: 2, group: { id: 2, name: 'B', platform: 'anthropic' } }
+          ]
+        }),
+        groupOptions: options,
+        userGroupRates: {}
+      },
+      global: { stubs }
+    })
+
+    await wrapper.get('[data-test="aggregate-group-trigger-1-2"]').trigger('click')
+    await nextTick()
+    document.body.querySelector<HTMLButtonElement>('[data-test="aggregate-group-option-1-2-4"]')!.click()
+    await flushPromises()
+
+    expect(put).toHaveBeenCalledWith('/keys/1/group-chain', {
+      group_ids: [1, 4],
+      mode: 'aggregate'
+    })
+    expect(showSuccess).toHaveBeenCalledWith('orangeKeyGroupChain.groupChangedSuccess')
+    expect(wrapper.emitted('refresh')).toHaveLength(1)
     wrapper.unmount()
   })
 })

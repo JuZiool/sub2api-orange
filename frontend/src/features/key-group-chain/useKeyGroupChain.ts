@@ -19,7 +19,12 @@ import { reactive } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { keysAPI as upstreamKeysAPI } from '@/api'
 import type { ApiKey, Group } from '@/types'
-import { fallbackGroupOf, isAggregatedKey, sortedKeyGroups } from './chain'
+import {
+  fallbackGroupOf,
+  isAggregatedKey,
+  replaceAggregateGroupAtPriority,
+  sortedKeyGroups
+} from './chain'
 import {
   clearStagedKeyGroupChain,
   getKeyGroupChain,
@@ -264,5 +269,34 @@ export async function saveFallbackGroupSelection(
     refresh()
   } catch (error) {
     appStore.showError(t('keys.failedToChangeFallbackGroup'))
+  }
+}
+
+/** Orange 特有：列表内替换聚合链的单个优先级分组，保留其余成员和原顺序。 */
+export async function saveAggregateGroupSelection(
+  key: ApiKey,
+  groupIds: number[],
+  groupIndex: number,
+  groupId: number,
+  refresh: () => void,
+  t: TranslateKey
+): Promise<void> {
+  const appStore = useAppStore()
+  clearStagedKeyGroupChain()
+  const nextGroupIds = replaceAggregateGroupAtPriority(groupIds, groupIndex, groupId)
+  if (!nextGroupIds) {
+    appStore.showError(t('orangeKeyGroupChain.invalidChain'))
+    return
+  }
+  if (groupIds[groupIndex] === groupId) return
+
+  try {
+    await setKeyGroupChain(key.id, nextGroupIds, 'aggregate')
+    appStore.showSuccess(t('orangeKeyGroupChain.groupChangedSuccess'))
+    refresh()
+  } catch (error: any) {
+    appStore.showError(
+      error?.response?.data?.detail || t('keys.groupChain.saveFailed')
+    )
   }
 }

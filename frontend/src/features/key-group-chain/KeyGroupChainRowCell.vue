@@ -1,9 +1,9 @@
 <template>
   <div class="flex flex-col gap-1">
-    <!-- 聚合密钥：按优先级展示分组链，不展示兜底 -->
+    <!-- Orange 特有：聚合密钥按优先级展示可替换的分组链，不展示兜底。 -->
     <div v-if="isAggregated" class="flex flex-col gap-1" data-test="aggregate-group-chain-cell">
       <div
-        v-for="entry in sortedGroups"
+        v-for="(entry, index) in sortedGroups"
         :key="`agg-${row.id}-${entry.group_id}`"
         class="flex items-center gap-1.5"
       >
@@ -12,19 +12,15 @@
         >
           {{ entry.priority }}
         </span>
-        <GroupBadge
-          v-if="entry.group"
-          :name="entry.group.name"
-          :platform="entry.group.platform"
-          :subscription-type="entry.group.subscription_type"
-          :rate-multiplier="entry.group.rate_multiplier"
-          :user-rate-multiplier="userGroupRates[entry.group.id]"
-          :peak-rate-enabled="entry.group.peak_rate_enabled"
-          :peak-start="entry.group.peak_start"
-          :peak-end="entry.group.peak_end"
-          :peak-rate-multiplier="entry.group.peak_rate_multiplier"
+        <AggregateGroupPicker
+          :row="row"
+          :entry="entry"
+          :group-index="index"
+          :group-ids="sortedGroupIds"
+          :group-options="groupOptions"
+          :user-group-rates="userGroupRates"
+          @refresh="emit('refresh')"
         />
-        <span v-else class="text-sm text-gray-500 dark:text-gray-400">#{{ entry.group_id }}</span>
       </div>
     </div>
     <template v-else>
@@ -54,9 +50,9 @@
  * 因此这里只按返回的链原样展示，不做任何可用性判定或标注。
  */
 import { computed } from 'vue'
-import GroupBadge from '@/components/common/GroupBadge.vue'
 import type { ApiKey } from '@/types'
 import { isAggregatedKey, sortedKeyGroups } from './chain'
+import AggregateGroupPicker from './AggregateGroupPicker.vue'
 import FallbackGroupPicker from './FallbackGroupPicker.vue'
 import type { GroupOptionView, KeyGroupChainKey } from './types'
 
@@ -73,4 +69,5 @@ const emit = defineEmits<{
 const chainRow = computed(() => props.row as KeyGroupChainKey)
 const isAggregated = computed(() => isAggregatedKey(chainRow.value))
 const sortedGroups = computed(() => sortedKeyGroups(chainRow.value))
+const sortedGroupIds = computed(() => sortedGroups.value.map((entry) => entry.group_id))
 </script>

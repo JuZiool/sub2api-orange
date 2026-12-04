@@ -13,6 +13,8 @@ import orangeFeeCalculator from './orangeFeeCalculator'
 // Orange 特有：挂载管理员 IQ 测试独立文案。
 import orangeIQTest from './orangeIQTest'
 import orangeDowngradeTest from './orangeDowngradeTest'
+// Orange 特有：挂载 API 密钥聚合分组行内选择器文案。
+import orangeKeyGroupChain from './orangeKeyGroupChain'
 
 export default {
   adminAccessKeys,
@@ -29,4 +31,5 @@ export default {
   // Orange 特有：合并独立 IQ 测试文案。
   ...orangeIQTest,
   ...orangeDowngradeTest,
+  ...orangeKeyGroupChain,
 }
