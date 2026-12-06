@@ -77,7 +77,22 @@ type orangeGroupChainFailoverState struct {
 	failedGroupIDs map[int64]struct{}
 	// openAIReset 是 OpenAI 网关换号循环里切组后需要清零的请求级计数；
 	// Claude/Gemini 网关（failover 状态由 *FailoverState 承载）为 nil。
-	openAIReset *orangeOpenAIFailoverReset
+	openAIReset  *orangeOpenAIFailoverReset
+	routeRefresh *orangeGatewayRouteRefresh
+}
+
+type orangeGatewayRouteRefresh struct {
+	schedAPIKey         **service.APIKey
+	schedChannelMapping *service.ChannelMappingResult
+	reqModel            *string
+	schedReqModel       *string
+	body                *[]byte
+	requestCtx          *context.Context
+	isPoolRequest       *bool
+	poolDenials         **compositePoolPlatformDenials
+	lastPolicyFailure   *compositePoolAttemptPolicyFailure
+	poolPromptCacheKey  *string
+	endpoint            string
 }
 
 // newOrangeGroupChainFailoverState 创建请求级切组状态（每个请求一份）。
@@ -107,11 +122,67 @@ func (s *orangeGroupChainFailoverState) switchGatewayFailoverState(h *GatewayHan
 	if refresh {
 		h.orangeRefreshChainGroupRequestContext(c, next)
 	}
+	if !s.refreshGatewayRoute(h, c, next) {
+		return false
+	}
 	if isGemini {
 		*failoverState = NewFailoverState(h.maxAccountSwitchesGemini, hasBoundSession)
 		return true
 	}
 	*failoverState = NewFailoverState(h.maxAccountSwitches, hasBoundSession)
+	return true
+}
+
+func (s *orangeGroupChainFailoverState) bindGatewayRouteRefresh(refresh *orangeGatewayRouteRefresh) {
+	if s != nil {
+		s.routeRefresh = refresh
+	}
+}
+
+func (s *orangeGroupChainFailoverState) refreshGatewayRoute(h *GatewayHandler, c *gin.Context, apiKey *service.APIKey) bool {
+	if s == nil || s.routeRefresh == nil || h == nil || h.gatewayService == nil || c == nil || c.Request == nil || apiKey == nil || apiKey.Group == nil {
+		return true
+	}
+	route := s.routeRefresh
+	h.orangeRefreshChainGroupRequestContext(c, apiKey)
+	ctx := c.Request.Context()
+	publicModel, ok := service.RequestedPublicModelFromContext(ctx)
+	if !ok && route.reqModel != nil {
+		publicModel = *route.reqModel
+	}
+	if publicModel == "" || route.schedAPIKey == nil || route.schedChannelMapping == nil || route.reqModel == nil || route.schedReqModel == nil || route.body == nil {
+		return false
+	}
+	nextCtx, decision, err := h.gatewayService.OrangeRefreshGroupChainRoute(ctx, apiKey.Group, publicModel, route.endpoint)
+	if err != nil {
+		return false
+	}
+	model := publicModel
+	if len(decision.CandidatePlatforms) == 0 && decision.UpstreamModel != "" {
+		model = decision.UpstreamModel
+	}
+	mapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(nextCtx, apiKey.GroupID, model)
+	*route.schedAPIKey = apiKey
+	*route.schedChannelMapping = mapping
+	*route.reqModel = model
+	*route.schedReqModel = model
+	*route.body = service.RewriteCompositeRequestModel(*route.body, "model", model)
+	c.Request = c.Request.WithContext(nextCtx)
+	if route.requestCtx != nil {
+		*route.requestCtx = nextCtx
+	}
+	if route.isPoolRequest != nil {
+		*route.isPoolRequest = len(decision.CandidatePlatforms) > 0
+	}
+	if route.poolDenials != nil {
+		*route.poolDenials = newCompositePoolPlatformDenials()
+	}
+	if route.lastPolicyFailure != nil {
+		*route.lastPolicyFailure = compositePoolAttemptPolicyFailure{}
+	}
+	if route.poolPromptCacheKey != nil && *route.poolPromptCacheKey == "" && len(decision.CandidatePlatforms) > 0 && h.openAIGatewayService != nil {
+		*route.poolPromptCacheKey = h.openAIGatewayService.ExtractSessionID(c, *route.body)
+	}
 	return true
 }
 

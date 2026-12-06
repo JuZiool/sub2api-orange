@@ -211,11 +211,14 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	if groupPlatform == service.PlatformGemini {
 		fs = NewFailoverState(h.maxAccountSwitchesGemini, false)
 	}
-	orangeFailover := newOrangeGroupChainFailoverState(nil) // Orange 特有：上游故障切组的请求级状态；无链时恒为空，行为与上游一致。
 	var lastPolicyFailure compositePoolAttemptPolicyFailure
 	schedAPIKey := apiKey
 	schedChannelMapping := channelMapping
 	schedReqModel := reqModel
+	// Orange 特有：上游故障切组的请求级状态；无链时恒为空，行为与上游一致。
+	orangeFailover := newOrangeGroupChainFailoverState(nil)
+	// Orange 特有：跨组后重算当前端点路由；普通请求的上下文保持原样。
+	orangeFailover.bindGatewayRouteRefresh(&orangeGatewayRouteRefresh{schedAPIKey: &schedAPIKey, schedChannelMapping: &schedChannelMapping, reqModel: &reqModel, schedReqModel: &schedReqModel, body: &body, isPoolRequest: &isPoolRequest, poolDenials: &poolDenials, lastPolicyFailure: &lastPolicyFailure, poolPromptCacheKey: &poolPromptCacheKey, endpoint: service.CompositeRouteEndpointChatCompletions})
 
 	for {
 		if failoverClientGone(c) {
