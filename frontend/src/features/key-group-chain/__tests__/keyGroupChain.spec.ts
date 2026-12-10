@@ -185,7 +185,15 @@ describe('aggregate group selection', () => {
   })
 
   it('saves a selected row member while preserving the other priorities', async () => {
-    put.mockResolvedValue({ data: {} })
+    put.mockResolvedValue({ data: {
+      api_key_id: 1,
+      mode: 'aggregate',
+      primary_group_id: 1,
+      members: [
+        { group_id: 1, priority: 1, group: { id: 1, name: 'A', platform: 'anthropic' } },
+        { group_id: 4, priority: 2, group: { id: 4, name: 'D', platform: 'anthropic' } }
+      ]
+    } })
     const options = [
       ...groupOptions,
       { ...groupOptions[0], value: 4, label: 'D' }

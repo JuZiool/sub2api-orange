@@ -16,6 +16,25 @@ export const isAggregatedKey = (key: KeyGroupChainKey): boolean =>
 export const sortedKeyGroups = (key: KeyGroupChainKey): ApiKeyGroupEntry[] =>
   [...(key.groups ?? [])].sort((a, b) => a.priority - b.priority)
 
+/** Orange 特有：把成员移动到目标位置，其余成员保留相对顺序，两个位置均从 0 开始。 */
+export const moveAggregateGroupToPriority = (
+  groupIds: number[],
+  fromIndex: number,
+  toIndex: number
+): number[] | null => {
+  if (
+    groupIds.length < 2 ||
+    groupIds.some((id) => !Number.isInteger(id) || id <= 0) ||
+    new Set(groupIds).size !== groupIds.length ||
+    !Number.isInteger(fromIndex) || fromIndex < 0 || fromIndex >= groupIds.length ||
+    !Number.isInteger(toIndex) || toIndex < 0 || toIndex >= groupIds.length
+  ) return null
+  const next = [...groupIds]
+  const [moved] = next.splice(fromIndex, 1)
+  next.splice(toIndex, 0, moved)
+  return next
+}
+
 /** 兜底分组：仅 group_chain_mode=fallback 且链长恰好 2 时存在，取非链首的那一项。 */
 export const fallbackGroupOf = (key: KeyGroupChainKey): ApiKeyGroupEntry | null => {
   if (key.group_chain_mode !== 'fallback' || key.groups?.length !== 2) return null

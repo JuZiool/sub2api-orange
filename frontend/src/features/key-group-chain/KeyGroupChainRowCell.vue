@@ -1,25 +1,30 @@
 <template>
   <div class="flex flex-col gap-1">
     <!-- Orange 特有：聚合密钥按优先级展示可替换的分组链，不展示兜底。 -->
-    <div v-if="isAggregated" class="flex flex-col gap-1" data-test="aggregate-group-chain-cell">
+    <div v-if="isAggregated" class="flex flex-col gap-1" :aria-busy="saving" data-test="aggregate-group-chain-cell">
       <div
         v-for="(entry, index) in sortedGroups"
         :key="`agg-${row.id}-${entry.group_id}`"
         class="flex items-center gap-1.5"
       >
-        <span
-          class="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full bg-primary-50 text-[10px] font-semibold text-primary-700 dark:bg-primary-500/15 dark:text-primary-300"
-        >
-          {{ entry.priority }}
-        </span>
+        <AggregateGroupPriorityPicker
+          :key-id="row.id"
+          :group-id="entry.group_id"
+          :group-name="entry.group?.name ?? `#${entry.group_id}`"
+          :priority="index + 1"
+          :count="sortedGroups.length"
+          :disabled="saving"
+          @change="changePriority(index, $event)"
+        />
         <AggregateGroupPicker
-          :row="row"
+          :row="chainRow"
           :entry="entry"
           :group-index="index"
           :group-ids="sortedGroupIds"
           :group-options="groupOptions"
           :user-group-rates="userGroupRates"
-          @refresh="emit('refresh')"
+          :disabled="saving"
+          @select="replaceGroup(index, $event)"
         />
       </div>
     </div>
@@ -49,12 +54,13 @@
  * 用户已无权限的链成员由后端在列表接口 / 链详情接口里剔除（必要时自动提升链首并写回库），
  * 因此这里只按返回的链原样展示，不做任何可用性判定或标注。
  */
-import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { ApiKey } from '@/types'
-import { isAggregatedKey, sortedKeyGroups } from './chain'
 import AggregateGroupPicker from './AggregateGroupPicker.vue'
+import AggregateGroupPriorityPicker from './AggregateGroupPriorityPicker.vue'
 import FallbackGroupPicker from './FallbackGroupPicker.vue'
-import type { GroupOptionView, KeyGroupChainKey } from './types'
+import { useAggregateGroupRow } from './useAggregateGroupRow'
+import type { GroupOptionView } from './types'
 
 const props = defineProps<{
   row: ApiKey
@@ -66,8 +72,7 @@ const emit = defineEmits<{
   (e: 'refresh'): void
 }>()
 
-const chainRow = computed(() => props.row as KeyGroupChainKey)
-const isAggregated = computed(() => isAggregatedKey(chainRow.value))
-const sortedGroups = computed(() => sortedKeyGroups(chainRow.value))
-const sortedGroupIds = computed(() => sortedGroups.value.map((entry) => entry.group_id))
+const { t } = useI18n()
+const { chainRow, isAggregated, sortedGroups, sortedGroupIds, saving, changePriority, replaceGroup } =
+  useAggregateGroupRow(() => props.row, () => emit('refresh'), t)
 </script>

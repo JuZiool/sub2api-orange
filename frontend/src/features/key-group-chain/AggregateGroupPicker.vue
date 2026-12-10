@@ -3,11 +3,12 @@
     <button
       ref="triggerRef"
       type="button"
+      :disabled="disabled"
       :data-test="`aggregate-group-trigger-${row.id}-${entry.priority}`"
       :aria-label="t('orangeKeyGroupChain.selectPriorityGroup', { priority: entry.priority })"
       :title="t('orangeKeyGroupChain.selectPriorityGroup', { priority: entry.priority })"
       @click="togglePicker"
-      class="-mx-2 -my-1 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 transition-all duration-200 hover:bg-gray-100 dark:hover:bg-dark-700"
+      class="-mx-2 -my-1 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 transition-all duration-200 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-50 dark:hover:bg-dark-700"
     >
       <GroupBadge
         v-if="entry.group"
@@ -41,7 +42,7 @@
 
     <Teleport to="body">
       <div
-        v-if="pickerOpen && pickerPosition"
+        v-if="pickerOpen && pickerPosition && !disabled"
         ref="dropdownRef"
         class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-max max-w-[calc(100vw-16px)] overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-black/5 duration-200 sm:min-w-[380px] dark:bg-dark-800 dark:ring-white/10"
         style="pointer-events: auto !important"
@@ -115,13 +116,12 @@
 
 <script setup lang="ts">
 /** Orange 特有：聚合密钥列表内单个优先级分组的替换选择器。 */
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
 import type { ApiKey } from '@/types'
 import { aggregateGroupOptionsForPriority } from './chain'
-import { saveAggregateGroupSelection } from './useKeyGroupChain'
 import type { ApiKeyGroupEntry, GroupOptionView } from './types'
 
 const props = defineProps<{
@@ -131,10 +131,11 @@ const props = defineProps<{
   groupIds: number[]
   groupOptions: GroupOptionView[]
   userGroupRates: Record<number, number>
+  disabled?: boolean
 }>()
 
 const emit = defineEmits<{
-  (e: 'refresh'): void
+  (e: 'select', groupId: number): void
 }>()
 
 const { t } = useI18n()
@@ -183,21 +184,17 @@ const closePicker = () => {
 }
 
 const togglePicker = () => {
+  if (props.disabled) return
   if (pickerOpen.value) closePicker()
   else openPicker()
 }
 
 const chooseGroup = (groupId: number) => {
   closePicker()
-  void saveAggregateGroupSelection(
-    props.row,
-    props.groupIds,
-    props.groupIndex,
-    groupId,
-    () => emit('refresh'),
-    t
-  )
+  if (!props.disabled) emit('select', groupId)
 }
+
+watch(() => props.disabled, (disabled) => { if (disabled) closePicker() })
 
 const onDocumentClick = (event: MouseEvent) => {
   if (!pickerOpen.value) return
