@@ -204,6 +204,7 @@ const onDocumentClick = (event: MouseEvent) => {
   }
 }
 
-onMounted(() => document.addEventListener('click', onDocumentClick))
-onUnmounted(() => document.removeEventListener('click', onDocumentClick))
+// Orange 特有：捕获阶段识别外部点击，弹窗内的 click.stop 不阻断其他分组下拉收起。
+onMounted(() => document.addEventListener('click', onDocumentClick, true))
+onUnmounted(() => document.removeEventListener('click', onDocumentClick, true))
 </script>

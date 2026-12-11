@@ -258,12 +258,12 @@ const handleClose = () => {
 }
 
 onMounted(() => {
-  document.addEventListener('click', handleClickOutside)
+  document.addEventListener('click', handleClickOutside, true) // Orange 特有：捕获弹窗内点击；未展开时原处理函数不操作。
   document.addEventListener('keydown', handleKeyDown, true)
 })
 
 onUnmounted(() => {
-  document.removeEventListener('click', handleClickOutside)
+  document.removeEventListener('click', handleClickOutside, true)
   document.removeEventListener('keydown', handleKeyDown, true)
 })
 </script>
