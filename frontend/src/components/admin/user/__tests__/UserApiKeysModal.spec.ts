@@ -4,7 +4,7 @@ import UserApiKeysModal from '../UserApiKeysModal.vue'
 import type { AdminUser } from '@/types'
 
 const { getKeys } = vi.hoisted(() => ({ getKeys: vi.fn() }))
-vi.mock('@/api/admin', () => ({ adminAPI: {
+vi.mock('@/features/admin-user-key-group-chain', () => ({ orangeAdminKeysError: () => '', orangeAdminUserRate: () => undefined, OrangeAdminUserKeyGroups: { template: '<div><slot /></div>' }, OrangeAdminKeysLoadError: { template: '<div />' }, adminAPI: {
   users: { getUserApiKeys: getKeys }, groups: { getAll: vi.fn().mockResolvedValue([]) },
 } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: vi.fn(), showSuccess: vi.fn() }) }))

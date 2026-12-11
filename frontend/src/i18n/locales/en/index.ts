@@ -15,6 +15,7 @@ import orangeIQTest from './orangeIQTest'
 import orangeDowngradeTest from './orangeDowngradeTest'
 // Orange 特有：挂载 API 密钥聚合分组行内选择器文案。
 import orangeKeyGroupChain from './orangeKeyGroupChain'
+import orangeAdminUserKeys from './orangeAdminUserKeys' // Orange 特有：管理员密钥分组配置文案。
 
 export default {
   adminAccessKeys,
@@ -32,4 +33,5 @@ export default {
   ...orangeIQTest,
   ...orangeDowngradeTest,
   ...orangeKeyGroupChain,
+  ...orangeAdminUserKeys,
 }

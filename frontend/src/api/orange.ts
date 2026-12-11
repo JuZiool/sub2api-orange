@@ -14,6 +14,25 @@
  */
 
 import { apiClient } from './client'
+import type { AdminChainResult, AdminChainUpdate, AdminKeyGroupContext, AdminKeysPage, OrangeAdminApiKey } from '@/features/admin-user-key-group-chain/types'
+
+// Orange 特有：管理员密钥配置；保留用户接口的归属检查，管理员入口单独鉴权。
+export async function getAdminOrangeUserKeys(userId: number, page = 1): Promise<AdminKeysPage> {
+  const { data } = await apiClient.get<AdminKeysPage>(`/admin/orange/users/${userId}/api-keys`, { params: { page, page_size: 100 } })
+  return data
+}
+export async function getAdminOrangeKeyGroupOptions(userId: number): Promise<AdminKeyGroupContext> {
+  const { data } = await apiClient.get<AdminKeyGroupContext>(`/admin/orange/users/${userId}/api-key-group-options`)
+  return data
+}
+export async function getAdminOrangeKeyChain(id: number): Promise<OrangeAdminApiKey> {
+  const { data } = await apiClient.get<OrangeAdminApiKey>(`/admin/orange/api-keys/${id}/group-chain`)
+  return data
+}
+export async function updateAdminOrangeKeyChain(id: number, input: AdminChainUpdate): Promise<AdminChainResult> {
+  const { data } = await apiClient.put<AdminChainResult>(`/admin/orange/api-keys/${id}/group-chain`, input)
+  return data
+}
 
 // ==================== 功能开关 ====================
 

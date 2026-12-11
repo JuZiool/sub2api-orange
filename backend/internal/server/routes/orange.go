@@ -60,6 +60,11 @@ func RegisterOrangeRoutes(
 	{
 		admin.GET("/orange/features", h.Setting.OrangeAdminGetFeatures)
 		admin.PUT("/orange/features", h.Setting.OrangeAdminUpdateFeatures)
+		// Orange 特有：管理员读取完整密钥配置与原子编辑；用户端归属校验不变。
+		admin.GET("/orange/users/:user_id/api-keys", h.APIKey.OrangeAdminListKeys)
+		admin.GET("/orange/users/:user_id/api-key-group-options", h.APIKey.OrangeAdminKeyGroupOptions)
+		admin.GET("/orange/api-keys/:id/group-chain", h.APIKey.OrangeAdminGetKeyChain)
+		admin.PUT("/orange/api-keys/:id/group-chain", h.APIKey.OrangeAdminUpdateKeyChain)
 
 		// Orange 特有：分组利润统计与上游成本倍率。
 		// 静态段 /groups/profit 与参数段 /groups/:id/... 同时存在于同一节点，

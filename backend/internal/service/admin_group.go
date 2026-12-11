@@ -1368,6 +1368,10 @@ func (s *adminServiceImpl) AdminUpdateAPIKeyGroupID(ctx context.Context, keyID i
 	if err != nil {
 		return nil, err
 	}
+	// Orange 特有：有链密钥原子更新完整配置；无链保持上游行为。
+	if result, handled, err := s.orangeAdminChangeKeyPrimary(ctx, apiKey, groupID); handled {
+		return result, err
+	}
 
 	if groupID == nil {
 		// nil 表示不修改，直接返回

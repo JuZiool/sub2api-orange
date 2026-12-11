@@ -33,6 +33,9 @@ func (r *apiKeyRepository) OrangeReplaceGroupChain(ctx context.Context, apiKeyID
 		return service.ErrAPIKeyNotFound
 	}
 	return r.orangeRunInTx(ctx, func(exec sqlExecutor) error {
+		if err := orangeLockKeyChain(ctx, exec, apiKeyID); err != nil {
+			return err
+		}
 		if err := orangeReplaceGroupChainRows(ctx, exec, apiKeyID, groupIDs); err != nil {
 			return err
 		}
@@ -88,6 +91,9 @@ func (r *apiKeyRepository) OrangeSetGroupChainMode(ctx context.Context, apiKeyID
 		return fmt.Errorf("orange api key group chain: invalid mode %q", mode)
 	}
 	return r.orangeRunInTx(ctx, func(exec sqlExecutor) error {
+		if err := orangeLockKeyChain(ctx, exec, apiKeyID); err != nil {
+			return err
+		}
 		return orangeUpsertGroupChainMode(ctx, exec, apiKeyID, mode)
 	})
 }
