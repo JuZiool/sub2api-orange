@@ -42,13 +42,9 @@ func OrangeIQNormalizeEffort(platform, model, raw string) (string, error) {
 	if !known {
 		return "", fmt.Errorf("unsupported reasoning effort %q", raw)
 	}
-	if effort == "max" {
-		if !supportsOpenAIReasoningEffortMax(model) {
-			return "", fmt.Errorf("reasoning effort %q is not known to be supported by model %q", effort, model)
-		}
-	}
+	// Orange 特有：检测必须按指定档位执行，不能把旧模型的 max 静默降为 xhigh。
 	normalized := normalizeOpenAIReasoningEffortForModel(effort, model)
-	if normalized == "" {
+	if normalized != effort {
 		return "", fmt.Errorf("reasoning effort %q is not supported by model %q", effort, model)
 	}
 	if err := openai.ValidateGPT61ReasoningEffort(model, normalized); err != nil {

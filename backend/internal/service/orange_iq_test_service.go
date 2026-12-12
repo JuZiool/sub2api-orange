@@ -157,9 +157,11 @@ func GetOrangeIQTestCapabilities(ctx context.Context, tests *AccountTestService,
 }
 
 func orangeIQOpenAIEfforts(model string) []string {
-	levels := []string{"low", "medium", "high"}
-	if supportsOpenAIReasoningEffortMax(model) {
-		levels = append(levels, "max")
+	levels := make([]string, 0, len(orangeIQEffortLevels))
+	for _, effort := range orangeIQEffortLevels {
+		if _, err := OrangeIQNormalizeEffort(PlatformOpenAI, model, effort); err == nil {
+			levels = append(levels, effort)
+		}
 	}
 	return levels
 }
