@@ -26,6 +26,10 @@ import (
 // 返回 (models, true) 表示已拿到合并结果，调用方直接输出即可；返回 (nil, false)
 // 表示不是可用链路（普通 Key 或链失效），调用方沿用上游"单分组 + 默认列表"逻辑。
 func (h *GatewayHandler) orangeAggregateAvailableModels(ctx context.Context, apiKey *service.APIKey, platform string) ([]string, bool) {
+	return h.orangeAggregateModels(ctx, apiKey, platform, false)
+}
+
+func (h *GatewayHandler) orangeAggregateModels(ctx context.Context, apiKey *service.APIKey, platform string, canvas bool) ([]string, bool) {
 	if h == nil || h.gatewayService == nil {
 		return nil, false
 	}
@@ -37,6 +41,9 @@ func (h *GatewayHandler) orangeAggregateAvailableModels(ctx context.Context, api
 	seen := make(map[string]struct{})
 	for _, group := range groups {
 		if group == nil || group.ID <= 0 {
+			continue
+		}
+		if canvas && (group.Platform != service.PlatformOpenAI || !service.GroupAllowsImageGeneration(group)) {
 			continue
 		}
 		groupPlatform := platform
@@ -68,7 +75,7 @@ func (h *GatewayHandler) orangeAggregateAvailableModels(ctx context.Context, api
 			merged = append(merged, model)
 		}
 	}
-	if len(merged) == 0 {
+	if len(merged) == 0 && !canvas {
 		return nil, false
 	}
 	return merged, true

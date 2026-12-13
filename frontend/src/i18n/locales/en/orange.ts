@@ -9,7 +9,8 @@ export default {
     title: 'Infinite Canvas', settingHint: 'Show the canvas in the user menu. Standard API key billing applies.',
     back: 'Dashboard', library: 'Projects', keys: 'Manage keys', key: 'API key', model: 'Image model', refresh: 'Refresh',
     local: 'Projects are saved only in this browser on this domain. Export backups regularly.',
-    ready: 'Local storage', loading: 'Loading…', noKeys: 'No eligible OpenAI image keys', noModels: 'No GPT Image models for this key',
+    chatNotice: 'Chat image generation (beta): one image per request. Reference support varies. Check usage before retrying, even if no image appears.',
+    ready: 'Local storage', loading: 'Loading…', noKeys: 'No eligible OpenAI image keys', noModels: 'No supported canvas image models for this key',
     loadError: 'Unable to load API keys or models. Please refresh.', failed: 'Could not open the canvas. Allow site storage and try again.',
     issue: { disabled: 'Disabled or unassigned', expired: 'Expired', quota: 'Quota exhausted', platform: 'OpenAI only', denied: 'Image generation disabled' }
   },

@@ -75,6 +75,12 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 		return
 	}
 	reqModel := modelResult.String()
+	// Orange 特有：只有画布 Chat 生图需要按图片权限及并发限制处理，普通对话不变。
+	if release, ok := h.orangeCanvasChatSlot(c, apiKey, reqModel); !ok {
+		return
+	} else if release != nil {
+		defer release()
+	}
 	ensureCompositeTargetPlatform(c, apiKey, reqModel)
 	if !openAICompatibleTextTargetAllowed(c, apiKey, reqModel) {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Model is not supported by this OpenAI-compatible endpoint for composite groups")

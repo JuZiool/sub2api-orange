@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 import { getOrangeCanvasKeys, type OrangeCanvasKey } from '@/api/orange'
+import { canvasFamily, usesChat } from './orange_image_models'
 import { canvasModels, generateImages } from './orange_gateway'
 import { mountWorkbench, type CanvasHandle } from './orange_host'
 
@@ -166,6 +167,9 @@ onBeforeUnmount(() => {
         <RouterLink class="oc-keys" to="/keys">{{ t('orangeCanvas.keys') }} →</RouterLink>
       </div>
       <div v-if="status" role="status" class="oc-status">{{ t(`orangeCanvas.${status}`) }}</div>
+      <div v-else-if="usesChat(canvasFamily(model))" role="status" class="oc-status">
+        {{ t('orangeCanvas.chatNotice') }}
+      </div>
       <iframe ref="frame" class="oc-root" :title="t('orangeCanvas.title')" />
     </div>
   </AppLayout>

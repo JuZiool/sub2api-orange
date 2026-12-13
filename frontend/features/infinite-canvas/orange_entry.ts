@@ -4,6 +4,7 @@ import { prepareBrowserStorage } from '@workbench/services/storage/browser-store
 import { createBrowserStorage } from '@workbench/services/storage/browser'
 import { initializeStorage } from '@workbench/services/storage/runtime'
 import { initializeNetwork } from '@workbench/services/network/runtime'
+import { inferMediaRatio } from '@workbench/lib/media-size'
 import { initializeModels } from '@workbench/services/api/models/runtime'
 import { initializeChannels } from '@workbench/services/channels/runtime'
 import { initializePlugins } from '@workbench/services/plugins/runtime'
@@ -26,7 +27,7 @@ export async function mount(element, generate) {
         if (!storageKey && !/^(data:image\/|blob:)/.test(url || '')) throw new Error('请先将参考图上传至画布')
         return readImageBlob(storageKey, url, {signal})
       }))
-      return generate(Number(call.groupId), call.model, prompt, files, options, signal)
+      return generate(Number(call.groupId), call.model, prompt, files, { ...options, ratio: options.size ? inferMediaRatio(options.size) : undefined }, signal)
     },
     generateText:unsupported, generateAudio:unsupported, createVideoTask:unsupported,
     queryVideoTask:unsupported, fetchText:unsupported

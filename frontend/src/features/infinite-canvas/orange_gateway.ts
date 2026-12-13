@@ -1,14 +1,10 @@
 // Orange 特有：不把面板 JWT 发往网关，也不把明文 Key 放进画布、渠道或持久化状态。
 import { getById } from '@/api/keys'
+import { canvasFamily, usesChat, type ImageOptions } from './orange_image_models'
+import { chatImageBody } from './orange_chat_image'
+import { imageResponse } from './orange_image_response'
 
-interface ImageOptions {
-  count: number
-  size?: string
-  quality?: string
-  background?: string
-}
-
-type Operation = 'models' | 'images/generations' | 'images/edits'
+type Operation = 'models' | 'images/generations' | 'images/edits' | 'chat/completions'
 
 async function request(
   owner: number,
@@ -24,6 +20,7 @@ async function request(
     throw new Error('密钥不可用，请重新选择')
   }
   const headers = new Headers({ Authorization: `Bearer ${key.key}` })
+  headers.set('X-Orange-Canvas', '1')
   if (typeof body === 'string') headers.set('Content-Type', 'application/json')
   const response = await fetch(new URL(`/v1/${path}`, window.location.origin), {
     method: body ? 'POST' : 'GET',
@@ -48,20 +45,26 @@ async function request(
       reason[response.status] || `网关请求失败（${response.status}），请检查模型和图片参数`
     )
   }
-  const result = await response.json()
-  if (!Array.isArray(result?.data)) throw new Error('网关返回格式异常')
-  return result.data as { id?: string; b64_json?: string; url?: string }[]
+  try {
+    return (await response.json()) as unknown
+  } catch {
+    signal.throwIfAborted()
+    throw new Error(body ? '网关响应无法解析，请先核对用量再重试' : '网关返回格式异常')
+  }
 }
 
 export async function canvasModels(owner: number, id: number, signal: AbortSignal) {
   const timeout = AbortSignal.any?.([signal, AbortSignal.timeout(30000)]) ?? signal
-  const data = await request(owner, id, 'models', timeout)
-  // 与 service.IsGPTImageGenerationModel 同口径，不把文本、通配符或原生 Gemini 协议混入 Images。
-  return [
-    ...new Set(
-      data.flatMap(({ id }) => (typeof id === 'string' && /^gpt-image-[\w.-]+$/i.test(id) ? [id] : []))
-    )
-  ]
+  const result = await request(owner, id, 'models', timeout)
+  if (!result || typeof result !== 'object' || !('data' in result) || !Array.isArray(result.data))
+    throw new Error('网关返回格式异常')
+  const names = new Map<string, string>()
+  for (const row of result.data) {
+    const name = row?.id
+    if (typeof name === 'string' && canvasFamily(name) && !names.has(name.toLowerCase()))
+      names.set(name.toLowerCase(), name)
+  }
+  return [...names.values()]
 }
 
 export async function generateImages(
@@ -73,15 +76,22 @@ export async function generateImages(
   options: ImageOptions,
   signal: AbortSignal
 ) {
-  const fields: Record<string, string> = {
-    model,
-    prompt,
-    n: String(options.count),
-    output_format: 'png'
+  signal.throwIfAborted()
+  const family = canvasFamily(model)
+  if (!family) throw new Error('画布不支持该模型')
+  if (family !== 'gpt' && options.count !== 1) throw new Error('该模型仅支持单张生成')
+  if (usesChat(family)) {
+    const body = await chatImageBody(model, prompt, files, options, signal, family === 'banana')
+    const result = await request(owner, id, 'chat/completions', signal, body)
+    return imageResponse(result, true, signal)
   }
+  const fields: Record<string, string> = { model, prompt, n: String(options.count) }
   if (options.size) fields.size = options.size
-  if (options.quality && options.quality !== 'auto') fields.quality = options.quality
-  if (options.background === 'transparent') fields.background = 'transparent'
+  if (family === 'gpt') {
+    fields.output_format = 'png'
+    if (options.quality && options.quality !== 'auto') fields.quality = options.quality
+    if (options.background === 'transparent') fields.background = 'transparent'
+  }
   let body: FormData | string
   if (files.length) {
     const form = new FormData()
@@ -101,27 +111,5 @@ export async function generateImages(
     signal,
     body
   )
-  if (!data.length) throw new Error('网关没有返回图片')
-  return Promise.all(
-    data.map(async ({ b64_json, url }) => {
-      if (b64_json) return `data:image/png;base64,${b64_json}`
-      if (url && /^data:image\/(?:png|jpeg|webp);base64,/.test(url)) return url
-      if (!url || !url.startsWith('https://')) throw new Error('未收到有效的图片数据')
-      // 部分网关只返回临时图片地址，单独下载，不转发任何密钥或 Cookie。
-      const result = await fetch(url, {
-        credentials: 'omit',
-        redirect: 'error',
-        referrerPolicy: 'no-referrer',
-        signal
-      })
-      const blob = await result.blob()
-      if (!result.ok || !/^image\/(png|jpeg|webp)$/.test(blob.type)) throw new Error('图片下载失败')
-      return new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result))
-        reader.onerror = () => reject(new Error('读取图片失败'))
-        reader.readAsDataURL(blob)
-      })
-    })
-  )
+  return imageResponse(data, false, signal)
 }

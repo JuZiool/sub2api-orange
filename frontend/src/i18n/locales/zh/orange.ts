@@ -9,7 +9,8 @@ export default {
     title: '无限画布', settingHint: '在用户菜单开放无限画布，使用本人密钥按原网关计费。',
     back: '返回控制台', library: '画布库', keys: '管理密钥', key: '密钥', model: '生图模型', refresh: '刷新',
     local: '作品仅保存在本浏览器、当前域名下，请及时导出备份。',
-    ready: '本地保存', loading: '加载中…', noKeys: '暂无可用的 OpenAI 生图密钥', noModels: '该密钥没有可用的 GPT Image 模型',
+    chatNotice: 'Chat 生图试用 · 每次请求 1 张，参考图支持取决于渠道。未收到图片也可能计费，请先核对用量再重试。',
+    ready: '本地保存', loading: '加载中…', noKeys: '暂无可用的 OpenAI 生图密钥', noModels: '该密钥没有画布支持的绘图模型',
     loadError: '无法加载密钥或模型，请刷新重试。', failed: '无法打开画布，请允许浏览器存储网站数据后重试。',
     issue: { disabled: '已停用或未绑定分组', expired: '已过期', quota: '额度耗尽', platform: '仅支持 OpenAI', denied: '分组未开启生图' }
   },

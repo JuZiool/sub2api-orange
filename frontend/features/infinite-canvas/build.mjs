@@ -99,6 +99,20 @@ replace(
   'savedImageMetadata.model || effectiveConfig.imageModel',
   'effectiveConfig.imageModel'
 )
+// Orange 特有：旧节点可能记住 GPT 的多张设置，必须在工作台并发拆单前限制非 GPT 模型。
+copyFileSync(join(import.meta.dirname, '../../src/features/infinite-canvas/orange_image_models.ts'), join(src, 'lib/orange_image_models.ts'))
+copyFileSync(join(import.meta.dirname, 'orange_settings.tsx'), join(src, 'components/canvas/orange_settings.tsx'))
+replace(
+  'components/canvas/canvas-node-prompt-panel.tsx',
+  'import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";',
+  'import { OrangeImageSettings as CanvasImageSettingsPopover } from "./orange_settings";'
+)
+replace(
+  'pages/canvas/hooks/use-node-generation.ts',
+  'const count = getGenerationCount(generationConfig.count);',
+  'const count = orangeFamily(effectiveConfig.imageModel.split("::").pop() || "") === "gpt" ? getGenerationCount(generationConfig.count) : 1;'
+)
+replace('pages/canvas/hooks/use-node-generation.ts', /^/, 'import { canvasFamily as orangeFamily } from "@workbench/lib/orange_image_models";\n')
 for (const name of ['orange_entry.ts', 'orange_workbench.tsx', 'orange_build.mjs'])
   copyFileSync(join(import.meta.dirname, name), join(app, name))
 mkdirSync(target, { recursive: true })

@@ -74,6 +74,10 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 		return
 	}
 	requestModel := parsed.Model
+	// Orange 特有：画布只在获准生图的组内选号；普通 Images 请求不变。
+	if !h.orangeCanvasRoute(c, apiKey, requestModel, false) {
+		return
+	}
 	ensureCompositeTargetPlatform(c, apiKey, requestModel)
 	clientRequestModel := clientRequestedModel(c, requestModel)
 	routingModel := requestModel
