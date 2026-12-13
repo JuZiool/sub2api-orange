@@ -49,12 +49,6 @@ export function useOrangeSidebarMenu() {
      */
     selfNavItems: (t: Translate, icon: unknown): OrangeNavItem[] => [
       {
-        path: '/canvas',
-        label: t('orangeCanvas.title'),
-        icon: { render: () => h(Icon, { name: 'sparkles' }) },
-        featureFlag: () => features.isEnabled(ORANGE_FEATURE_KEYS.canvasEnabled)
-      },
-      {
         path: '/token-ranking',
         label: t('orangeNav.tokenRanking'),
         icon,
@@ -66,6 +60,12 @@ export function useOrangeSidebarMenu() {
         label: t('orangeNav.downgradeTest'),
         icon: OrangeIQBrainIcon,
         featureFlag: () => features.isEnabled(ORANGE_FEATURE_KEYS.downgradeTestVisibleEnabled)
+      },
+      {
+        path: '/canvas',
+        label: t('orangeCanvas.title'),
+        icon: { render: () => h(Icon, { name: 'sparkles' }) },
+        featureFlag: () => features.isEnabled(ORANGE_FEATURE_KEYS.canvasEnabled)
       }
     ],
     /** 管理员菜单项（挂在「系统设置」之后、自定义菜单之前）。 */
