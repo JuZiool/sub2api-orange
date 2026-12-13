@@ -61,7 +61,7 @@
             :end-date="endDate"
             :filters="breakdownFilters"
           />
-          <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading" />
+          <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading" :retain-canvas="consolePerformance.trend" />
         </div>
       </div>
       <!-- 明细区：tab 栏 + 筛选 + 内容收进同一张卡片，消除割裂感 -->
@@ -184,6 +184,8 @@
 </template>
 
 <script setup lang="ts">
+// Orange 特有：仅管理端用量页试用图表复用；关闭时沿用原刷新路径。
+import { consolePerformance } from '@/features/console-performance/config'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { saveAs } from 'file-saver'

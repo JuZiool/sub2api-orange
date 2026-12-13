@@ -3,7 +3,8 @@
     <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">
       {{ t('admin.dashboard.tokenUsageTrend') }}
     </h3>
-    <div v-if="loading" class="flex h-48 items-center justify-center">
+    <RefreshingTrend v-if="retainCanvas && chartData" :data="chartData" :options="lineOptions" :loading="loading" />
+    <div v-else-if="loading" class="flex h-48 items-center justify-center">
       <LoadingSpinner />
     </div>
     <div v-else-if="trendData.length > 0 && chartData" class="h-48">
@@ -33,6 +34,8 @@ import {
   Filler
 } from 'chart.js'
 import { Line } from 'vue-chartjs'
+// Orange 特有：仅显式启用时复用趋势图，其他入口保留原加载行为。
+import RefreshingTrend from '@/features/console-performance/charts/RefreshingTrend.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import type { TrendDataPoint } from '@/types'
 
@@ -51,6 +54,7 @@ const { t } = useI18n()
 
 const props = defineProps<{
   trendData: TrendDataPoint[]
+  retainCanvas?: boolean
   loading?: boolean
 }>()
 
