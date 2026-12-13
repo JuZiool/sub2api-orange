@@ -49,6 +49,13 @@ for (const path of [
     '($& + ":orange:" + document.documentElement.dataset.canvasOwner)'
   )
 }
+// 生成结果和内联参考图直接解码，不依赖站点 connect-src 放行 data:。
+copyFileSync(join(import.meta.dirname, 'orange_image_blob.ts'), join(src, 'services/orange_image_blob.ts'))
+replace(
+  'services/image-storage.ts',
+  'export async function fetchImageBlob(url: string, options?: ImageReadOptions) {',
+  'import { orangeImageBlob } from "./orange_image_blob";\n$&\n    if (url.startsWith("data:")) return orangeImageBlob(url, options?.signal);'
+)
 // 不启动远程提示词轮询、插件加载或版本检查；保留本地节点和作者链接。
 replace(
   'components/layout/app-providers.tsx',
