@@ -1,0 +1,21 @@
+/* 桌面折叠只结算一次宽度和左边距；保留移动抽屉、颜色及标签淡入淡出。 */
+@screen lg {
+  .orange-stable-layout > .sidebar {
+    transition-property: transform;
+  }
+
+  .orange-stable-layout > .orange-layout-main,
+  .orange-stable-layout > .sidebar .sidebar-header {
+    transition-property: none;
+  }
+
+  .orange-stable-layout > .sidebar .sidebar-link {
+    transition-property: color, background-color, border-color, box-shadow;
+  }
+
+  .orange-stable-layout > .sidebar .sidebar-brand,
+  .orange-stable-layout > .sidebar .sidebar-label {
+    transition-property: opacity, transform;
+    transition-duration: 0.12s;
+  }
+}
