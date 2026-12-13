@@ -90,6 +90,12 @@
     </footer>
   </div>
 
+  <AstraHome
+    v-else-if="astraEntry" :site-name="siteName" :site-logo="siteLogo"
+    :destination="isAuthenticated ? dashboardPath : '/login'"
+    :docs="docUrl" :show-plaza="showModelPlazaEntry"
+  />
+
   <!-- Default Home Page -->
   <div
     v-else
@@ -495,6 +501,8 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import AstraHome from '@/features/astra/AstraHome.vue'
+import { useAstraEntry } from '@/features/astra/entry'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore, useAppStore } from '@/stores'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
@@ -502,6 +510,8 @@ import Icon from '@/components/icons/Icon.vue'
 import { sanitizeUrl } from '@/utils/url'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 
+// Orange 特有：仅替换默认首页；关闭时保留上游首页。
+const astraEntry = useAstraEntry()
 const { t } = useI18n()
 
 const authStore = useAuthStore()

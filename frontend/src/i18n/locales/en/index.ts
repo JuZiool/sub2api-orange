@@ -16,8 +16,10 @@ import orangeDowngradeTest from './orangeDowngradeTest'
 // Orange 特有：挂载 API 密钥聚合分组行内选择器文案。
 import orangeKeyGroupChain from './orangeKeyGroupChain'
 import orangeAdminUserKeys from './orangeAdminUserKeys' // Orange 特有：管理员密钥分组配置文案。
+import orangeAstra from './orangeAstra' // Orange 特有：仅黑洞入口使用，关闭时不影响原文案。
 
 export default {
+  ...orangeAstra,
   adminAccessKeys,
   mcp,
   ...landing,

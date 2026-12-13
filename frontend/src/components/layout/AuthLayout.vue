@@ -1,5 +1,9 @@
 <template>
-  <div class="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
+  <AstraAuth v-if="astraEntry" :site-name="siteName" :site-logo="siteLogo">
+    <slot />
+    <template #footer><slot name="footer" /></template>
+  </AstraAuth>
+  <div v-else class="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
     <!-- Background -->
     <div
       class="absolute inset-0 bg-gradient-to-br from-gray-50 via-primary-50/30 to-gray-100 dark:from-dark-950 dark:via-dark-900 dark:to-dark-950"
@@ -66,7 +70,11 @@
 import { computed, onMounted } from 'vue'
 import { useAppStore } from '@/stores'
 import { sanitizeUrl } from '@/utils/url'
+import AstraAuth from '@/features/astra/AstraAuth.vue'
+import { useAstraEntry } from '@/features/astra/entry'
 
+// Orange 特有：仅登录、注册使用黑洞布局；其他入口或关闭时仍为上游布局。
+const astraEntry = useAstraEntry()
 const appStore = useAppStore()
 
 const siteName = computed(() => appStore.siteName || 'Sub2API')
