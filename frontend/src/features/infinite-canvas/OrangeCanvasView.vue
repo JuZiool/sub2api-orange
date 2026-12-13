@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AppLayout from '@/components/layout/AppLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 import { getOrangeCanvasKeys, type OrangeCanvasKey } from '@/api/orange'
 import { canvasModels, generateImages } from './orange_gateway'
@@ -10,7 +11,7 @@ const { t } = useI18n()
 const auth = useAuthStore()
 const owner = auth.user!.id
 const preference = `orange:canvas:${owner}`
-const container = ref<HTMLElement>()
+const frame = ref<HTMLIFrameElement>()
 const keys = ref<OrangeCanvasKey[]>([])
 const keyId = ref(0)
 const models = ref<string[]>([])
@@ -90,7 +91,7 @@ onMounted(async () => {
   window.addEventListener('pageshow', checkOwner)
   try {
     canvas = await mountWorkbench(
-      container.value!,
+      frame.value!,
       owner,
       lifetime.signal,
       (id, name, prompt, files, options, signal) => {
@@ -121,77 +122,79 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="orange-canvas">
-    <header class="oc-bar">
-      <a
-        :href="auth.isAdmin ? '/admin/dashboard' : '/dashboard'"
-        class="oc-back"
-        :aria-label="t('orangeCanvas.back')"
-        :title="t('orangeCanvas.back')"
-        >←</a
-      >
-      <button
-        type="button"
-        class="oc-brand"
-        :title="t('orangeCanvas.library')"
-        @click="canvas?.library()"
-      >
-        <span class="oc-logo" aria-hidden="true" />{{ t('orangeCanvas.title') }}
-      </button>
-      <span class="oc-local" :title="t('orangeCanvas.local')">{{ t('orangeCanvas.ready') }}</span>
-      <div class="oc-fields">
-        <label
-          >{{ t('orangeCanvas.key') }}
-          <select v-model="keyId" :disabled="!keys.length" @change="refresh(false)">
-            <option v-if="!keyId" :value="0" disabled>—</option>
-            <option v-for="key in keys" :key="key.id" :value="key.id" :disabled="!!key.issue">
-              {{ key.name }} · {{ key.mask
-              }}{{ key.issue ? ` (${t(`orangeCanvas.issue.${key.issue}`)})` : '' }}
-            </option>
-          </select>
-        </label>
-        <label
-          >{{ t('orangeCanvas.model') }}
-          <select v-model="model" :disabled="!models.length" @change="selectModel">
-            <option v-if="!model" value="" disabled>—</option>
-            <option v-for="name in models" :key="name" :value="name">{{ name }}</option>
-          </select>
-        </label>
+  <AppLayout class="oc-layout">
+    <div class="orange-canvas bg-white text-gray-800 dark:bg-dark-900 dark:text-dark-100">
+      <div class="oc-bar">
         <button
           type="button"
-          class="oc-refresh"
-          :title="t('orangeCanvas.refresh')"
-          :aria-label="t('orangeCanvas.refresh')"
-          :disabled="busy"
-          @click="refresh()"
+          class="oc-brand"
+          :title="t('orangeCanvas.library')"
+          @click="canvas?.library()"
         >
-          ↻
+          <span class="oc-logo" aria-hidden="true" />{{ t('orangeCanvas.library') }}
         </button>
+        <span class="oc-local" :title="t('orangeCanvas.local')">{{ t('orangeCanvas.ready') }}</span>
+        <div class="oc-fields">
+          <label>
+            <span>{{ t('orangeCanvas.key') }}</span>
+            <select v-model="keyId" :disabled="!keys.length" @change="refresh(false)">
+              <option v-if="!keyId" :value="0" disabled>—</option>
+              <option v-for="key in keys" :key="key.id" :value="key.id" :disabled="!!key.issue">
+                {{ key.name }} · {{ key.mask
+                }}{{ key.issue ? ` (${t(`orangeCanvas.issue.${key.issue}`)})` : '' }}
+              </option>
+            </select>
+          </label>
+          <label>
+            <span>{{ t('orangeCanvas.model') }}</span>
+            <select v-model="model" :disabled="!models.length" @change="selectModel">
+              <option v-if="!model" value="" disabled>—</option>
+              <option v-for="name in models" :key="name" :value="name">{{ name }}</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            class="oc-refresh"
+            :title="t('orangeCanvas.refresh')"
+            :aria-label="t('orangeCanvas.refresh')"
+            :disabled="busy"
+            @click="refresh()"
+          >
+            ↻
+          </button>
+        </div>
+        <RouterLink class="oc-keys" to="/keys">{{ t('orangeCanvas.keys') }} →</RouterLink>
       </div>
-      <a class="oc-keys" href="/keys">{{ t('orangeCanvas.keys') }} ↗</a>
-    </header>
-    <div v-if="status" role="status" class="oc-status">{{ t(`orangeCanvas.${status}`) }}</div>
-    <div ref="container" class="oc-root" />
-  </div>
+      <div v-if="status" role="status" class="oc-status">{{ t(`orangeCanvas.${status}`) }}</div>
+      <iframe ref="frame" class="oc-root" :title="t('orangeCanvas.title')" />
+    </div>
+  </AppLayout>
 </template>
 
 <style scoped>
-.orange-canvas {
-  position: fixed;
-  inset: 0;
+/* 只调整画布页的内容插槽；侧栏宽度和顶部栏高度仍由 AppLayout 决定。 */
+.oc-layout :deep(.orange-layout-main) {
   display: flex;
   flex-direction: column;
-  isolation: isolate;
-  background: var(--background, #fff);
-  color: var(--foreground, #242424);
-  font:
-    14px/1.45 system-ui,
-    sans-serif;
+  min-height: 0;
+  height: 100dvh;
+}
+.oc-layout :deep(.orange-layout-main > main) {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+}
+.orange-canvas {
+  container-type: inline-size;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 .oc-root {
   min-height: 0;
   flex: 1;
-  overflow: hidden;
+  width: 100%;
+  border: 0;
 }
 .oc-bar,
 .oc-fields,
@@ -228,7 +231,6 @@ onBeforeUnmount(() => {
   background: currentColor;
   mask: url('/orange-canvas/logo.svg') center/contain no-repeat;
 }
-.oc-bar .oc-back,
 .oc-bar .oc-refresh {
   font-size: 21px;
   line-height: 1.5;
@@ -238,7 +240,7 @@ onBeforeUnmount(() => {
 .oc-bar .oc-local,
 .oc-bar label {
   font-size: 12px;
-  color: var(--muted-foreground, #737373);
+  @apply text-gray-500 dark:text-dark-300;
   white-space: nowrap;
 }
 .oc-fields {
@@ -249,8 +251,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   padding: 7px 10px;
   border: 1px solid #8885;
-  background: var(--background, #fff);
-  color: var(--foreground, #242424);
+  @apply bg-white text-gray-800 dark:bg-dark-800 dark:text-dark-100;
   font-size: 13px;
   max-width: 240px;
   min-width: 128px;
@@ -270,7 +271,7 @@ onBeforeUnmount(() => {
   color: inherit;
   font-size: 13px;
 }
-@media (max-width: 970px) {
+@container (max-width: 970px) {
   .oc-bar {
     gap: 8px;
     padding: 8px 12px;
@@ -297,14 +298,12 @@ onBeforeUnmount(() => {
     display: none;
   }
 }
-@media (max-width: 650px) {
-  .oc-root :deep([data-canvas-bottom-toolbar]) {
-    left: 10px !important;
-    right: 10px !important;
-    bottom: 8px;
+@container (max-width: 480px) {
+  .oc-fields label > span {
+    @apply sr-only;
   }
-  .oc-root :deep([data-region='status']) {
-    display: none;
+  .oc-bar select {
+    padding-inline: 5px;
   }
 }
 </style>
