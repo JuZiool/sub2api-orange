@@ -14,6 +14,12 @@ import { installOrangeTokenRankingGuard } from './orangeTokenRankingGuard'
 
 /** Orange 自有路由（按需懒加载，不影响上游 route chunk 划分）。 */
 export const orangeRoutes: RouteRecordRaw[] = [
+  {
+    path: '/canvas',
+    name: 'OrangeCanvas',
+    component: () => import('@/features/infinite-canvas/OrangeCanvasView.vue'),
+    meta: { requiresAuth: true, requiresOrangeCanvas: true, titleKey: 'orangeCanvas.title' }
+  },
   // Token 排行榜：受 orange_settings.token_ranking_enabled 展示开关控制
   {
     path: '/token-ranking',

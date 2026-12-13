@@ -46,6 +46,7 @@ func RegisterOrangeRoutes(
 	authenticated.Use(panelRateLimiter.Global())
 	authenticated.Use(gin.HandlerFunc(auditLog))
 	{
+		authenticated.GET("/orange/canvas/keys", h.APIKey.OrangeCanvasKeys(settingService))
 		authenticated.GET("/usage/ranking", panelRateLimiter.Heavy(), h.Usage.OrangeRanking)
 		authenticated.GET("/orange/downgrade-test/latest", panelRateLimiter.Heavy(), h.Admin.OrangeDowngradeTest.PublicLatest)
 	}

@@ -49,6 +49,12 @@ export function useOrangeSidebarMenu() {
      */
     selfNavItems: (t: Translate, icon: unknown): OrangeNavItem[] => [
       {
+        path: '/canvas',
+        label: t('orangeCanvas.title'),
+        icon: { render: () => h(Icon, { name: 'sparkles' }) },
+        featureFlag: () => features.isEnabled(ORANGE_FEATURE_KEYS.canvasEnabled)
+      },
+      {
         path: '/token-ranking',
         label: t('orangeNav.tokenRanking'),
         icon,

@@ -27,6 +27,7 @@ import (
 
 // Orange 开关键名（白名单）。新增开关只需在 orangeSettingDefinitions 登记，接口与前端自动生效。
 const (
+	OrangeSettingCanvasEnabled = "canvas_enabled"
 	// OrangeSettingTokenRankingEnabled 用量排行（Token 排行榜）展示开关，默认开启。
 	OrangeSettingTokenRankingEnabled          = "token_ranking_enabled"
 	OrangeSettingDowngradeTestVisibleEnabled  = "downgrade_test_visible_enabled"
@@ -54,6 +55,7 @@ type orangeSettingDefinition struct {
 
 // orangeSettingDefinitions Orange 开关白名单定义表（默认值取"与旧 Orange 行为一致"）。
 var orangeSettingDefinitions = map[string]orangeSettingDefinition{
+	OrangeSettingCanvasEnabled:                {Default: "true", Boolean: true},
 	OrangeSettingTokenRankingEnabled:          {Default: "true", Boolean: true},
 	OrangeSettingDowngradeTestVisibleEnabled:  {Default: "false", Boolean: true},
 	OrangeSettingDowngradeTestScheduleEnabled: {Default: "false", Boolean: true},
@@ -61,6 +63,7 @@ var orangeSettingDefinitions = map[string]orangeSettingDefinition{
 
 // orangeSettingKeyOrder 白名单键的稳定顺序（响应顺序稳定，便于对比与审计）。
 var orangeSettingKeyOrder = []string{
+	OrangeSettingCanvasEnabled,
 	OrangeSettingTokenRankingEnabled,
 	OrangeSettingDowngradeTestVisibleEnabled,
 	OrangeSettingDowngradeTestScheduleEnabled,

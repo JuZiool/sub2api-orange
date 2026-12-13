@@ -14,11 +14,13 @@ import { useAuthStore } from '@/stores/auth'
 
 export function installOrangeTokenRankingGuard(router: Router): void {
   router.beforeEach(async (to, _from, next) => {
-    const requiredKey = to.meta.requiresOrangeDowngradeTest
-      ? ORANGE_FEATURE_KEYS.downgradeTestVisibleEnabled
-      : to.meta.requiresOrangeTokenRanking
-        ? ORANGE_FEATURE_KEYS.tokenRankingEnabled
-        : null
+    const requiredKey = to.meta.requiresOrangeCanvas
+      ? ORANGE_FEATURE_KEYS.canvasEnabled
+      : to.meta.requiresOrangeDowngradeTest
+        ? ORANGE_FEATURE_KEYS.downgradeTestVisibleEnabled
+        : to.meta.requiresOrangeTokenRanking
+          ? ORANGE_FEATURE_KEYS.tokenRankingEnabled
+          : null
     if (!requiredKey) {
       next()
       return

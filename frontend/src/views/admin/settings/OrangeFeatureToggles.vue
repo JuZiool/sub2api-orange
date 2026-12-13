@@ -97,6 +97,11 @@ const orangeFeatures = (() => {
 /** 新增 Orange 开关时只需在这里加一行（键名必须与后端白名单一致）。 */
 const featureRows: FeatureRow[] = [
   {
+    key: ORANGE_FEATURE_KEYS.canvasEnabled,
+    labelKey: 'orangeCanvas.title',
+    enabledHintKey: 'orangeCanvas.settingHint'
+  },
+  {
     key: ORANGE_FEATURE_KEYS.tokenRankingEnabled,
     labelKey: 'orangeSettings.tokenRanking.label',
     enabledHintKey: 'orangeSettings.tokenRanking.enabledHint'

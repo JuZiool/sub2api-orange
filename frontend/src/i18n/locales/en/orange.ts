@@ -5,6 +5,14 @@
  * 避免与上游常见顶层键（`nav` / `dashboard` / `admin` 等）碰撞后静默覆盖。
  */
 export default {
+  orangeCanvas: {
+    title: 'Infinite Canvas', settingHint: 'Show the canvas in the user menu. Standard API key billing applies.',
+    back: 'Dashboard', library: 'Projects', keys: 'Manage keys', key: 'API key', model: 'Image model', refresh: 'Refresh',
+    local: 'Projects are saved only in this browser on this domain. Export backups regularly.',
+    ready: 'Local storage', loading: 'Loading…', noKeys: 'No eligible OpenAI image keys', noModels: 'No GPT Image models for this key',
+    loadError: 'Unable to load API keys or models. Please refresh.', failed: 'Could not open the canvas. Allow site storage and try again.',
+    issue: { disabled: 'Disabled or unassigned', expired: 'Expired', quota: 'Quota exhausted', platform: 'OpenAI only', denied: 'Image generation disabled' }
+  },
   orangeNav: {
     tokenRanking: 'Token Ranking',
     downgradeTest: 'Degradation Check'

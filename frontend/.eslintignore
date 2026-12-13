@@ -12,3 +12,7 @@ dist/
 # 忽略缓存
 .cache/
 .vite/
+
+# Orange 特有：独立构建的第三方工作台产物和使用其工作区依赖的构建入口
+public/orange-canvas/
+features/infinite-canvas/

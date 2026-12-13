@@ -20,3 +20,6 @@ backend/migrations/*.sql text eol=lf
 
 # Dockerfile
 Dockerfile text eol=lf
+# Orange 特有：固定版本的第三方画布构建产物，源入口与构建脚本位于 frontend/features/infinite-canvas。
+frontend/public/orange-canvas/*.js linguist-generated=true -diff
+frontend/public/orange-canvas/*.css linguist-generated=true -diff text eol=lf

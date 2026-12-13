@@ -337,3 +337,22 @@ export async function updateOrangeGroupUpstreamRate(
     )
   }
 }
+
+// Orange 特有：工作台只接收脱敏目录，不能将完整的密钥 DTO 交给 React。
+export interface OrangeCanvasKey {
+  id: number
+  name: string
+  mask: string
+  issue: '' | 'expired' | 'quota' | 'disabled' | 'platform' | 'denied'
+}
+
+export async function getOrangeCanvasKeys(signal: AbortSignal): Promise<OrangeCanvasKey[]> {
+  const keys: OrangeCanvasKey[] = []
+  for (let page = 1; ; page++) {
+    const { data } = await apiClient.get<{ items: OrangeCanvasKey[]; pages: number }>('/orange/canvas/keys', {
+      params: { page, page_size: 100 }, signal
+    })
+    keys.push(...data.items)
+    if (page >= data.pages || !data.items.length) return keys
+  }
+}
