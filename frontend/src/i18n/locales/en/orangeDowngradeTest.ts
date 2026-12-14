@@ -8,6 +8,7 @@ export default {
     lastRun: 'Last run completed:',
     refresh: 'Refresh results',
     loading: 'Loading results…',
+    refreshFailed: 'Refresh failed. Showing the last available test results.',
     loadFailed: 'Failed to load degradation results.',
     retry: 'Retry',
     empty: 'No test results yet.',

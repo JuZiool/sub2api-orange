@@ -24,8 +24,8 @@
           v-if="!auth.isSimpleMode"
           type="button"
           class="btn btn-secondary"
-          :disabled="syncStatus === 'loading'"
-          @click="syncGroups"
+          :disabled="syncStatus === 'loading' || manualRefreshing"
+          @click="syncGroups(true)"
         >
           {{ t('rateCalculator.refreshGroups') }}
         </button>
@@ -34,7 +34,7 @@
       <p
         role="status"
         class="text-sm"
-        :class="syncStatus === 'error' || upstreamSyncFailed
+        :class="syncStatus === 'error' || refreshFailed || upstreamSyncFailed
           ? 'text-amber-700 dark:text-amber-400'
           : 'text-gray-500 dark:text-gray-400'"
       >
@@ -352,6 +352,8 @@ const { t } = useI18n()
 const auth = useAuthStore()
 const pendingDeleteIndex = ref<number | null>(null)
 const syncStatus = ref<'loading' | 'synced' | 'error' | 'manual'>(auth.isSimpleMode ? 'manual' : 'loading')
+const manualRefreshing = ref(false)
+const refreshFailed = ref(false)
 const syncBlocked = computed(() => syncStatus.value === 'loading' || syncStatus.value === 'error')
 
 const availableGroups = ref<AdminGroup[]>([])
@@ -371,6 +373,7 @@ const syncMessage = computed(() => {
   if (syncStatus.value === 'loading') return t('rateCalculator.syncLoading')
   if (syncStatus.value === 'error') return t('rateCalculator.syncError')
   if (syncStatus.value === 'manual') return t('rateCalculator.simpleModeManual')
+  if (refreshFailed.value) return t('rateCalculator.refreshFailed')
   const count = state.groups.filter(group => group.groupId !== undefined).length
   if (count <= 0) return t('rateCalculator.syncEmpty')
   // Orange 特有：上游倍率同步失败只降级成一条轻量提示，不阻塞分组卡片与手工输入
@@ -382,7 +385,7 @@ let disposed = false
 let requestId = 0
 /** Orange 特有：上游倍率请求序号，避免快速勾选时旧响应覆盖新状态。 */
 let upstreamRequestId = 0
-let pendingSync: Promise<void> | null = null
+let syncing = false
 let keepBlankManualGroups = false
 
 function createGroup(index: number): CalculatorGroup {
@@ -639,12 +642,12 @@ function reindexGroups() {
  * 用「已选分组 + 上游倍率（接口值 / 本地覆盖）」重建带出的倍率组，并保留手动分组。
  * 分组数据不完整时抛错（由调用方转成 syncError），绝不静默按倍率 1 计算。
  */
-function rebuildSyncedGroups(): void {
+function rebuildSyncedGroups(groups = availableGroups.value, ids = selectedIds.value): void {
   const byId = new Map<number, AdminGroup>()
-  for (const group of availableGroups.value) byId.set(group.id, group)
+  for (const group of groups) byId.set(group.id, group)
 
   const synced: CalculatorGroup[] = []
-  for (const groupId of selectedIds.value) {
+  for (const groupId of ids) {
     const group = byId.get(groupId)
     if (!group) continue
     if (typeof group.name !== 'string' || typeof group.rate_multiplier !== 'number' || !Number.isFinite(group.rate_multiplier)) {
@@ -659,6 +662,13 @@ function rebuildSyncedGroups(): void {
       sell: String(group.rate_multiplier),
     })
   }
+
+  // Orange 特有：倍率未变时保留输入框和手动分组的删除确认状态。
+  const current = state.groups.filter(group => group.groupId !== undefined)
+  if (keepBlankManualGroups && current.length === synced.length && synced.every((group, index) => {
+    const previous = current[index]
+    return previous.groupId === group.groupId && previous.name === group.name && previous.sell === group.sell
+  })) return
 
   const manualGroups = state.groups.filter(group => group.groupId === undefined
     && (keepBlankManualGroups || group.name.trim() || group.cost.trim() || group.sell.trim()))
@@ -813,11 +823,13 @@ watch(state, (value) => {
   }
 }, { deep: true })
 
-async function syncGroups(): Promise<void> {
+async function syncGroups(manual = false): Promise<void> {
   if (disposed) return
   if (auth.isSimpleMode) {
     requestId += 1
-    pendingSync = null
+    syncing = false
+    manualRefreshing.value = false
+    refreshFailed.value = false
     // Orange 特有：简易模式没有分组倍率接口，清空上游倍率缓存并停止同步
     upstreamRequestId += 1
     upstreamRates.value = {}
@@ -829,35 +841,40 @@ async function syncGroups(): Promise<void> {
     syncStatus.value = 'manual'
     return
   }
-  if (pendingSync) return pendingSync
+  if (syncing) return
 
   const currentRequest = ++requestId
-  syncStatus.value = 'loading'
-  const run = (async () => {
-    try {
-      const response = await getAll()
-      if (disposed || currentRequest !== requestId) return
-      if (!Array.isArray(response)) throw new Error('Invalid group response')
-      // 只展示启用分组；简易模式返回体不含 rate_multiplier，交由下方完整性校验处理。
-      availableGroups.value = response.filter(group => group
-        && Number.isSafeInteger(group.id)
-        && group.id > 0
-        && group.status !== 'inactive')
-      selectedIds.value = selectedIds.value.filter(id => availableGroups.value.some(group => group.id === id))
-      writeSelectedIds()
-      // Orange 特有：先用本地记忆/已缓存的接口值渲染，避免卡片空白闪烁
-      rebuildSyncedGroups()
-      syncStatus.value = 'synced'
-      // Orange 特有：分组就绪后同步「分组管理 → 上游倍率」；失败只给轻量提示，不影响汇总可用性
-      await syncUpstreamRates()
-    } catch {
-      if (!disposed && currentRequest === requestId) syncStatus.value = 'error'
-    } finally {
-      if (currentRequest === requestId) pendingSync = null
+  syncing = true
+  manualRefreshing.value = manual
+  // Orange 特有：仅首屏阻塞计算；后台刷新失败时标明仍在使用上次倍率。
+  if (syncStatus.value !== 'synced') syncStatus.value = 'loading'
+  try {
+    const response = await getAll()
+    if (disposed || currentRequest !== requestId) return
+    if (!Array.isArray(response)) throw new Error('Invalid group response')
+    const groups = response.filter(group => group
+      && Number.isSafeInteger(group.id)
+      && group.id > 0
+      && group.status !== 'inactive')
+    const ids = selectedIds.value.filter(id => groups.some(group => group.id === id))
+    // 先校验再替换，避免不完整的响应污染已有勾选和计算结果。
+    rebuildSyncedGroups(groups, ids)
+    availableGroups.value = groups
+    selectedIds.value = ids
+    writeSelectedIds()
+    syncStatus.value = 'synced'
+    refreshFailed.value = false
+    await syncUpstreamRates()
+  } catch {
+    if (disposed || currentRequest !== requestId) return
+    if (syncStatus.value === 'synced') refreshFailed.value = true
+    else syncStatus.value = 'error'
+  } finally {
+    if (currentRequest === requestId) {
+      syncing = false
+      manualRefreshing.value = false
     }
-  })()
-  pendingSync = run
-  return run
+  }
 }
 
 function refreshOnReturn() {

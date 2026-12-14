@@ -38,6 +38,7 @@ export default {
     manualOverrideHint: 'This upstream rate was edited manually. It only affects this local simulation and is never written back to Groups; click Restore synced value to use the API value again.',
     restoreSynced: 'Restore synced value',
     syncLoading: 'Loading current group rates. Summary amounts are paused.',
+    refreshFailed: 'Could not refresh group rates. Estimates use the previous rates. Refresh before confirming amounts.',
     syncError: 'Group data could not be loaded or is incomplete. Summary amounts are paused; click Refresh group rates to retry.',
     syncSuccess: 'Loaded group rates for {count} selected groups; upstream rates sync automatically from Groups → Upstream rate.',
     syncUpstreamFailed: 'Loaded group rates for {count} selected groups, but syncing upstream rates failed. Manual input and local memory are kept; click Refresh group rates to retry.',

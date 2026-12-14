@@ -8,6 +8,7 @@ export default {
     lastRun: '最近一轮完成时间：',
     refresh: '刷新结果',
     loading: '正在读取检测结果…',
+    refreshFailed: '刷新失败，当前显示上次读取的检测结果。',
     loadFailed: '读取降智检测结果失败。',
     retry: '重试',
     empty: '尚无检测结果。',

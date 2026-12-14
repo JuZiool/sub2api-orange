@@ -2,14 +2,17 @@
   <AppLayout>
     <main class="space-y-5">
       <section class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4 dark:border-dark-700">
-        <p class="text-sm text-gray-600 dark:text-gray-300">{{ t('orangeDowngradeTest.lastRun') }} <time v-if="latest.last_run_at" :datetime="latest.last_run_at">{{ formatTime(latest.last_run_at) }}</time><span v-else>—</span></p>
-        <button type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="load">{{ t('orangeDowngradeTest.refresh') }}</button>
+        <p class="text-sm text-gray-600 dark:text-gray-300">{{ t('orangeDowngradeTest.lastRun') }} <time v-if="latest?.last_run_at" :datetime="latest.last_run_at">{{ formatTime(latest.last_run_at) }}</time><span v-else>—</span></p>
+        <button type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="load()">{{ t('orangeDowngradeTest.refresh') }}</button>
+        <span v-if="latest && error" role="alert" class="text-sm text-amber-700 dark:text-amber-400">
+          {{ t('orangeDowngradeTest.refreshFailed') }}
+        </span>
       </section>
 
-      <div v-if="loading" class="py-12 text-center text-sm text-gray-500">{{ t('orangeDowngradeTest.loading') }}</div>
-      <div v-else-if="error" role="alert" class="border-y border-red-200 py-4 text-sm text-red-700 dark:border-red-900 dark:text-red-300">
+      <div v-if="!latest && loading" class="py-12 text-center text-sm text-gray-500">{{ t('orangeDowngradeTest.loading') }}</div>
+      <div v-else-if="!latest" role="alert" class="border-y border-red-200 py-4 text-sm text-red-700 dark:border-red-900 dark:text-red-300">
         {{ t('orangeDowngradeTest.loadFailed') }}
-        <button type="button" class="btn btn-secondary btn-sm ml-3" @click="load">{{ t('orangeDowngradeTest.retry') }}</button>
+        <button type="button" class="btn btn-secondary btn-sm ml-3" @click="load()">{{ t('orangeDowngradeTest.retry') }}</button>
       </div>
       <div v-else-if="!latest.results.length" class="border-y border-gray-200 py-12 text-center text-sm text-gray-500 dark:border-dark-700">
         {{ t('orangeDowngradeTest.empty') }}
@@ -26,7 +29,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
-            <tr v-for="(row, index) in latest.results" :key="`${row.finished_at}-${index}`" class="align-top">
+            <tr v-for="(row, index) in latest.results" :key="`${row.group_id}-${index}`" class="align-top">
               <td class="px-3 py-3">
                 <div class="font-medium text-gray-900 dark:text-white">{{ row.group_name || '—' }}</div>
                 <div class="text-xs text-gray-500">{{ row.group_platform }}</div>
@@ -64,25 +67,34 @@ import { getOrangeDowngradeLatest, type OrangeDowngradeLatest } from '@/api/oran
 const { t } = useI18n()
 const loading = ref(true)
 const error = ref(false)
-const latest = ref<OrangeDowngradeLatest>({ results: [] })
+const latest = ref<OrangeDowngradeLatest | null>(null)
+let pending = false
 
 function formatTime(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
-async function load(): Promise<void> {
-  loading.value = true
-  error.value = false
-  try { latest.value = await getOrangeDowngradeLatest() }
-  catch { error.value = true }
-  finally { loading.value = false }
+async function load(silent = false): Promise<void> {
+  if (pending) return
+  pending = true
+  // Orange 特有：空结果也是有效快照，轮询和手动刷新都不卸载已有表格。
+  loading.value = !silent || !latest.value
+  try {
+    latest.value = await getOrangeDowngradeLatest()
+    error.value = false
+  } catch {
+    error.value = true
+  } finally {
+    pending = false
+    loading.value = false
+  }
 }
 
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   void load()
-  refreshTimer = setInterval(() => { if (!loading.value) void load() }, 60_000)
+  refreshTimer = setInterval(() => { void load(true) }, 60_000)
 })
 onBeforeUnmount(() => { if (refreshTimer) clearInterval(refreshTimer) })
 </script>

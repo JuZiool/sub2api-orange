@@ -38,6 +38,7 @@ export default {
     manualOverrideHint: '该上游倍率已被手动修改，仅本地模拟，不会写回「分组管理」；点「恢复同步值」可重新采用接口值。',
     restoreSynced: '恢复同步值',
     syncLoading: '正在读取最新分组倍率，暂不显示汇总金额。',
+    refreshFailed: '分组倍率刷新失败，当前按上次读取的倍率试算，请刷新后再确认金额。',
     syncError: '分组数据读取失败或不完整，汇总已暂停，请点击「刷新分组倍率」重试。',
     syncSuccess: '已带入 {count} 个勾选分组的分组倍率，上游倍率自动同步自「分组管理 → 上游倍率」。',
     syncUpstreamFailed: '已带入 {count} 个勾选分组的分组倍率，但上游倍率同步失败，已保留手工输入与本地记忆；可点「刷新分组倍率」重试。',
