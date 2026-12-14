@@ -45,7 +45,7 @@
               <td class="px-3 py-3" :class="row.passed ? 'font-semibold text-emerald-700 dark:text-emerald-400' : row.verdict === 'unknown' ? 'font-semibold text-gray-600 dark:text-gray-300' : 'font-semibold text-red-700 dark:text-red-400'">
                 {{ row.passed ? t('orangeDowngradeTest.passed') : row.verdict === 'unknown' ? t('orangeDowngradeTest.unknown') : t('orangeDowngradeTest.failed') }}
               </td>
-              <td class="whitespace-nowrap px-3 py-3 text-gray-500">{{ formatTime(row.finished_at) }}</td>
+              <RequestTiming :started-at="row.started_at" :duration-ms="row.duration_ms" />
             </tr>
           </tbody>
         </table>
@@ -58,6 +58,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import RequestTiming from './RequestTiming.vue'
 import { getOrangeDowngradeLatest, type OrangeDowngradeLatest } from '@/api/orangeDowngradeTest'
 
 const { t } = useI18n()

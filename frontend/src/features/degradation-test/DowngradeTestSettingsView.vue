@@ -125,7 +125,7 @@
         <div class="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="downgrade-results-heading" class="text-base font-semibold text-gray-900 dark:text-white">{{ t('orangeDowngradeTest.results.title') }}</h2>
-            <p class="mt-1 text-sm text-gray-500">{{ t('orangeDowngradeTest.results.lastRun') }} <time v-if="latest.last_run_at">{{ formatTime(latest.last_run_at) }}</time><span v-else>—</span></p>
+            <p class="mt-1 text-sm text-gray-500">{{ t('orangeDowngradeTest.lastRun') }} <time v-if="latest.last_run_at">{{ formatTime(latest.last_run_at) }}</time><span v-else>—</span></p>
           </div>
           <div class="flex flex-wrap gap-2">
             <button type="button" class="btn btn-secondary btn-sm" :disabled="running || loading" @click="loadLatest">{{ t('orangeIQTest.actions.refresh') }}</button>
@@ -142,7 +142,7 @@
                 <th class="px-3 py-2">{{ t('orangeDowngradeTest.results.question') }}</th>
                 <th class="px-3 py-2">{{ t('orangeDowngradeTest.results.answer') }}</th>
                 <th class="px-3 py-2">{{ t('orangeDowngradeTest.results.verdict') }}</th>
-                <th class="px-3 py-2">{{ t('orangeDowngradeTest.results.time') }}</th>
+                <th class="px-3 py-2">{{ t('orangeDowngradeTest.time') }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
@@ -169,7 +169,7 @@
                 <td class="px-3 py-3" :class="row.passed ? 'font-semibold text-emerald-700 dark:text-emerald-400' : row.verdict === 'unknown' ? 'font-semibold text-gray-600 dark:text-gray-300' : 'font-semibold text-red-700 dark:text-red-400'">
                   {{ row.passed ? t('orangeDowngradeTest.results.passed') : row.verdict === 'unknown' ? t('orangeDowngradeTest.results.unknown') : t('orangeDowngradeTest.results.failed') }}
                 </td>
-                <td class="whitespace-nowrap px-3 py-3 text-gray-500">{{ formatTime(row.finished_at) }}</td>
+                <RequestTiming :started-at="row.started_at" :duration-ms="row.duration_ms" />
               </tr>
               <tr v-if="!latest.results.length">
                 <td colspan="6" class="px-3 py-10 text-center text-sm text-gray-500">{{ t('orangeDowngradeTest.results.empty') }}</td>
@@ -189,6 +189,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import RequestTiming from './RequestTiming.vue'
 import StepGroups from '@/features/iq-test/StepGroups.vue'
 import { adminAPI } from '@/api/admin'
 import { getAdminOrangeFeatures, updateAdminOrangeFeatures } from '@/api/orange'

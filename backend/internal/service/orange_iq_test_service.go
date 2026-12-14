@@ -87,6 +87,7 @@ type OrangeIQTestResult struct {
 	StartedAt          time.Time `json:"started_at"`
 	FinishedAt         time.Time `json:"finished_at"`
 	LatencyMS          int64     `json:"latency_ms"`
+	firstRequestAt     time.Time // 不含 TestAccountConnection 内的账号查询和请求准备。
 }
 
 // GetOrangeIQTestCapabilities reports only ordinary text-account paths supported by this feature.
@@ -255,7 +256,7 @@ func RunOrangeIQTest(parent context.Context, tests *AccountTestService, concurre
 	testErr := probe.TestAccountConnection(ginCtx, account.ID, normalized.Model, prompt, AccountTestModeDefault)
 	finished := time.Now()
 	answer, eventError, eventComplete := orangeIQParseTestEvents(writer.Body.Bytes())
-	requestBody, responseBody, upstreamStatus, overflow, attemptCount := observation.snapshot()
+	requestBody, responseBody, upstreamStatus, overflow, attemptCount, firstRequestAt := observation.snapshot()
 	sentModel, sentEffort := orangeIQRequestModelAndEffort(requestBody)
 	completion := orangeIQVerifyCompletion(responseBody, account.Platform)
 	result := &OrangeIQTestResult{
@@ -266,7 +267,8 @@ func RunOrangeIQTest(parent context.Context, tests *AccountTestService, concurre
 		JudgmentVersion: OrangeIQJudgmentVersion, AttemptCount: attemptCount,
 		Status: "failed", AnswerText: answer, ExpectedAnswer: normalized.ExpectedAnswer,
 		Verdict: OrangeIQVerdictUnknown, StartedAt: started, FinishedAt: finished,
-		LatencyMS: finished.Sub(started).Milliseconds(),
+		LatencyMS:      finished.Sub(started).Milliseconds(),
+		firstRequestAt: firstRequestAt,
 	}
 	if writer.overflow || overflow {
 		result.ErrorCode, result.ErrorMessage = "output_too_large", "上游回答超过 2 MiB，已停止读取。"

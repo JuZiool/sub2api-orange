@@ -58,6 +58,8 @@ type OrangeDowngradeResult struct {
 	Passed          bool      `json:"passed"`
 	Status          string    `json:"status"`
 	ErrorMessage    string    `json:"error_message,omitempty"`
+	StartedAt       time.Time `json:"started_at,omitzero"`
+	DurationMS      *int64    `json:"duration_ms,omitempty"`
 	FinishedAt      time.Time `json:"finished_at"`
 }
 
@@ -431,6 +433,11 @@ func (s *OrangeDowngradeTestService) runJob(ctx context.Context, job orangeDowng
 	row.Verdict = result.Verdict
 	row.Passed = result.Verdict == OrangeIQVerdictCorrect
 	row.FinishedAt = result.FinishedAt
+	if !result.firstRequestAt.IsZero() {
+		row.StartedAt = result.firstRequestAt.UTC()
+		duration := result.FinishedAt.Sub(result.firstRequestAt).Milliseconds()
+		row.DurationMS = &duration
+	}
 	row.ErrorMessage = orangeDowngradePublicAnswer(strings.TrimSpace(result.ErrorMessage))
 	return row
 }

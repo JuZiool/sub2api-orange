@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/tlsfingerprint"
 )
@@ -18,13 +19,14 @@ const orangeIQCaptureLimit = 2 << 20
 var errOrangeIQOutputLimit = errors.New("iq test response exceeded capture limit")
 
 type orangeIQUpstreamObservation struct {
-	mu           sync.Mutex
-	requestBody  []byte
-	response     []byte
-	status       int
-	attemptCount int
-	cancel       context.CancelFunc
-	overflow     bool
+	mu             sync.Mutex
+	requestBody    []byte
+	response       []byte
+	status         int
+	attemptCount   int
+	firstRequestAt time.Time
+	cancel         context.CancelFunc
+	overflow       bool
 }
 
 func (o *orangeIQUpstreamObservation) recordRequest(req *http.Request) {
@@ -32,6 +34,9 @@ func (o *orangeIQUpstreamObservation) recordRequest(req *http.Request) {
 		return
 	}
 	o.mu.Lock()
+	if o.attemptCount == 0 {
+		o.firstRequestAt = time.Now()
+	}
 	o.attemptCount++
 	o.mu.Unlock()
 	if req.Body == nil {
@@ -65,10 +70,10 @@ func (o *orangeIQUpstreamObservation) wrapResponse(resp *http.Response) {
 	resp.Body = &orangeIQObservedBody{ReadCloser: resp.Body, observation: o}
 }
 
-func (o *orangeIQUpstreamObservation) snapshot() (request, response []byte, status int, overflow bool, attempts int) {
+func (o *orangeIQUpstreamObservation) snapshot() (request, response []byte, status int, overflow bool, attempts int, firstRequestAt time.Time) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return append([]byte(nil), o.requestBody...), append([]byte(nil), o.response...), o.status, o.overflow, o.attemptCount
+	return append([]byte(nil), o.requestBody...), append([]byte(nil), o.response...), o.status, o.overflow, o.attemptCount, o.firstRequestAt
 }
 
 type orangeIQObservedBody struct {

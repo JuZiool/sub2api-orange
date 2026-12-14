@@ -32,6 +32,8 @@ export interface OrangeDowngradeResult {
   passed: boolean
   status: string
   error_message?: string
+  started_at?: string
+  duration_ms?: number
   finished_at: string
 }
 

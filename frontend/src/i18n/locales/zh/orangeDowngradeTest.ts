@@ -5,7 +5,7 @@ export default {
     settingsTitle: '降智检测设置',
     description: '按设定时间自动检测所选分组的模型回答，并向普通用户展示最近一次结果。',
     settingsDescription: '先选择分组，再配置提示词、标准答案、模型与定时时间。实际账号由分组调度器选择。',
-    lastRun: '最近一次测试：',
+    lastRun: '最近一轮完成时间：',
     refresh: '刷新结果',
     loading: '正在读取检测结果…',
     loadFailed: '读取降智检测结果失败。',
@@ -16,7 +16,8 @@ export default {
     answer: '模型回答',
     expectedAnswer: '标准答案',
     verdict: '是否通过',
-    time: '测试时间',
+    time: '请求时间',
+    duration: '耗时：{seconds}秒',
     passed: '通过',
     failed: '未通过',
     unknown: '无法判断',
@@ -42,7 +43,6 @@ export default {
     },
     results: {
       title: '检测结果',
-      lastRun: '最近一次测试：',
       group: '分组',
       account: '实际命中账号',
       model: '使用模型',
@@ -55,7 +55,6 @@ export default {
       passed: '通过',
       failed: '未通过',
       unknown: '无法判断',
-      time: '测试时间',
       empty: '保存配置并执行一次后，结果会出现在这里。'
     },
     errors: {

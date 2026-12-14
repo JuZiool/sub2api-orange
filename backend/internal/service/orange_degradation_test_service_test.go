@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -103,16 +104,34 @@ func TestOrangeDowngradeSaveConfigRequiresSelectedGroups(t *testing.T) {
 	}
 }
 
+func TestOrangeDowngradeFirstRequestTime(t *testing.T) {
+	obs := &orangeIQUpstreamObservation{}
+	_, _, _, _, _, before := obs.snapshot()
+	if !before.IsZero() {
+		t.Fatal("probe without an upstream request must not have a request time")
+	}
+	obs.recordRequest(&http.Request{})
+	_, _, _, _, _, first := obs.snapshot()
+	obs.recordRequest(&http.Request{})
+	_, _, _, _, attempts, afterRetry := obs.snapshot()
+	if first.IsZero() || !afterRetry.Equal(first) || attempts != 2 {
+		t.Fatal("retries must preserve the first request time")
+	}
+}
+
 func TestOrangeDowngradePublicLatestStripsAccountIdentity(t *testing.T) {
 	store := &orangeDowngradeTestStore{values: make(map[string]string)}
 	settings := &OrangeSettingsService{store: store, now: time.Now}
 	finished := time.Now().UTC()
+	started := finished.Add(-21500 * time.Millisecond)
+	duration := int64(21500)
 	latest := OrangeDowngradeLatest{LastRunAt: &finished, Results: []OrangeDowngradeResult{{
 		GroupID: 9, GroupName: "group", GroupPlatform: "openai",
 		Model: "gpt-6.1-sol", ReasoningEffort: "high",
 		AccountID: 77, AccountName: "secret-account",
 		Prompt: "question", Answer: "answer", ExpectedAnswer: "answer",
-		Verdict: OrangeIQVerdictCorrect, Passed: true, Status: "completed", FinishedAt: finished,
+		Verdict: OrangeIQVerdictCorrect, Passed: true, Status: "completed",
+		StartedAt: started, DurationMS: &duration, FinishedAt: finished,
 	}}}
 	if err := settings.WriteDocument(context.Background(), orangeDowngradeLatestKey, latest, 0); err != nil {
 		t.Fatal(err)
@@ -127,6 +146,9 @@ func TestOrangeDowngradePublicLatestStripsAccountIdentity(t *testing.T) {
 	}
 	if len(public.Results) != 1 {
 		t.Fatalf("expected one public row, got %d", len(public.Results))
+	}
+	if row := public.Results[0]; !row.StartedAt.Equal(started) || row.DurationMS == nil || *row.DurationMS != duration {
+		t.Fatalf("public result lost request timing: %#v", row)
 	}
 	if row := public.Results[0]; row.AccountID != 0 || row.AccountName != "" {
 		t.Fatalf("public result must not expose the serving account: %#v", row)

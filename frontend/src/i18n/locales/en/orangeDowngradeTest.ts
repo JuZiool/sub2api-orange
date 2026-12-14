@@ -5,7 +5,7 @@ export default {
     settingsTitle: 'Degradation Check Settings',
     description: 'Runs a scheduled probe against the selected groups and shows the latest result to regular users.',
     settingsDescription: 'Choose groups, then configure the prompt, expected answer, model, and schedule. The group scheduler picks the actual account.',
-    lastRun: 'Most recent test:',
+    lastRun: 'Last run completed:',
     refresh: 'Refresh results',
     loading: 'Loading results…',
     loadFailed: 'Failed to load degradation results.',
@@ -16,7 +16,8 @@ export default {
     answer: 'Model answer',
     expectedAnswer: 'Expected answer',
     verdict: 'Result',
-    time: 'Test time',
+    time: 'Request time',
+    duration: 'Duration: {seconds}s',
     passed: 'Passed',
     failed: 'Failed',
     unknown: 'Undetermined',
@@ -42,7 +43,6 @@ export default {
     },
     results: {
       title: 'Probe results',
-      lastRun: 'Most recent test:',
       group: 'Group',
       account: 'Serving account',
       model: 'Model',
@@ -55,7 +55,6 @@ export default {
       passed: 'Passed',
       failed: 'Failed',
       unknown: 'Undetermined',
-      time: 'Test time',
       empty: 'Save the configuration and run once to see results here.'
     },
     errors: {
