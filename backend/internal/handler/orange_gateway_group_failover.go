@@ -125,12 +125,21 @@ func (s *orangeGroupChainFailoverState) switchGatewayFailoverState(h *GatewayHan
 	if !s.refreshGatewayRoute(h, c, next) {
 		return false
 	}
+	limit := h.maxAccountSwitches
 	if isGemini {
-		*failoverState = NewFailoverState(h.maxAccountSwitchesGemini, hasBoundSession)
-		return true
+		limit = h.maxAccountSwitchesGemini
 	}
-	*failoverState = NewFailoverState(h.maxAccountSwitches, hasBoundSession)
+	*failoverState = orangeNextGroupFailoverState(*failoverState, limit, hasBoundSession)
 	return true
+}
+
+// Orange 特有：切组重置换号预算，但计费仍以请求开始时的绑定账号为准。
+func orangeNextGroupFailoverState(previous *FailoverState, limit int, hasBoundSession bool) *FailoverState {
+	next := NewFailoverState(limit, hasBoundSession)
+	if previous != nil {
+		next.SetBoundAccountID(previous.boundAccountID)
+	}
+	return next
 }
 
 func (s *orangeGroupChainFailoverState) bindGatewayRouteRefresh(refresh *orangeGatewayRouteRefresh) {
@@ -205,7 +214,7 @@ func (s *orangeGroupChainFailoverState) switchGatewayMessagesFailover(h *Gateway
 	if sessionSlotAccounts != nil {
 		*sessionSlotAccounts = h.orangeReleaseChainGroupSessions(*sessionSlotAccounts, sessionKey)
 	}
-	*failoverState = NewFailoverState(h.maxAccountSwitches, hasBoundSession)
+	*failoverState = orangeNextGroupFailoverState(*failoverState, h.maxAccountSwitches, hasBoundSession)
 	return true
 }
 

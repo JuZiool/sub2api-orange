@@ -251,11 +251,15 @@ func TestOrangeSwitchGatewayFailoverState(t *testing.T) {
 		apiKey := orangeHandlerTestAPIKey(head, tail)
 		c, _ := orangeHandlerTestContext(t, apiKey)
 		h := &GatewayHandler{cfg: &config.Config{}, maxAccountSwitches: 2, maxAccountSwitchesGemini: 5}
-		fs := NewFailoverState(2, false)
+		fs := NewFailoverState(2, true)
+		fs.SetBoundAccountID(77)
 		fs.FailedAccountIDs[77] = struct{}{}
 
 		state := newOrangeGroupChainFailoverState(nil)
-		require.True(t, state.switchGatewayFailoverState(h, c, upstreamFault(), &apiKey, &fs, true, false, false))
+		require.True(t, state.switchGatewayFailoverState(h, c, upstreamFault(), &apiKey, &fs, true, true, false))
+		fs.ForceCacheBilling = true
+		require.False(t, fs.ForceCacheBillingFor(77))
+		require.True(t, fs.ForceCacheBillingFor(78))
 		require.Equal(t, tail.ID, *apiKey.GroupID)
 		require.Equal(t, 5, fs.MaxSwitches)
 		require.Empty(t, fs.FailedAccountIDs)
@@ -301,11 +305,15 @@ func TestOrangeSwitchGatewayMessagesFailover(t *testing.T) {
 
 	h := &GatewayHandler{cfg: &config.Config{}, maxAccountSwitches: 3}
 	fs := NewFailoverState(1, true)
+	fs.SetBoundAccountID(55)
 	sessionSlotAccounts := map[int64]*service.Account{55: {ID: 55}}
 	state := newOrangeGroupChainFailoverState(nil)
 
 	require.True(t, state.switchGatewayMessagesFailover(h, c, &service.UpstreamFailoverError{StatusCode: http.StatusGatewayTimeout}, &apiKey, &fs, &sessionSlotAccounts, "session-key", true))
 	require.Equal(t, tail.ID, *apiKey.GroupID)
 	require.Empty(t, sessionSlotAccounts)
+	fs.ForceCacheBilling = true
+	require.False(t, fs.ForceCacheBillingFor(55))
+	require.True(t, fs.ForceCacheBillingFor(56))
 	require.Equal(t, 3, fs.MaxSwitches)
 }
