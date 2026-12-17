@@ -114,7 +114,7 @@
             </div>
           </template>
 
-          <template #cell-type="{ value }">
+          <template #cell-type="{ value, row }">
             <span
               :class="[
                 'badge',
@@ -127,6 +127,7 @@
             >
               {{ t('admin.redeem.types.' + value) }}
             </span>
+            <PacketNote :row="row" />
           </template>
 
           <template #cell-value="{ value, row }">
@@ -614,6 +615,8 @@
 <script setup lang="ts">
 // Orange 特有：独立红包入口，未打开时不请求数据，不改变原生成流程。
 import PacketManager from '@/features/lucky-packet/PacketManager.vue'
+// Orange 特有：展示已领取红包的来源备注，其他流水保留原类型样式。
+import PacketNote from '@/features/lucky-packet/PacketNote.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
