@@ -1,7 +1,7 @@
 export default {
   orangePacket: {
     title: 'Lucky packet',
-    rule: 'Regular codes are single-use. Multiple people can use a lucky packet code, once per account.'
+    rule: 'Regular codes are single-use. Multiple people can use a lucky packet code, once per account.',
     hint: 'Share one code for random amounts. One share per account, valid for 24 hours.',
     amount: 'Total amount (USD)',
     shares: 'Shares',
