@@ -30,9 +30,8 @@
                 <span>{{ t('orangeChannelCards.successRate') }} <b class="text-gray-800 dark:text-gray-200">{{ metricsFor(row).success }}</b></span>
                 <span>{{ t('orangeChannelCards.cacheRate') }} <b class="text-gray-800 dark:text-gray-200">{{ metricsFor(row).cache }}</b></span>
                 <span>{{ t('orangeChannelCards.averageTtft') }} <b class="text-gray-800 dark:text-gray-200">{{ metricsFor(row).ttft }}</b></span>
-                <span v-if="admin">{{ t('orangeChannelCards.requestCount') }} <b class="text-gray-800 dark:text-gray-200">{{ row.metrics.request_count }}</b></span>
               </div>
-              <OrangeChannelTimeline :row="row" :coverage="coverage" :admin="admin" />
+              <OrangeChannelTimeline :row="row" :coverage="coverage" />
             </article>
           </div>
         </div>
@@ -49,7 +48,7 @@ import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import OrangeChannelTimeline from './OrangeChannelTimeline.vue'
 import { metricsFor, rowStatus } from './orangeChannelCardsFormat'
 
-const props = defineProps<{ group: MonitorMatrixRow; rows: MonitorMatrixRow[]; coverage: MonitorCoverage; loading: boolean; admin: boolean }>()
+const props = defineProps<{ group: MonitorMatrixRow; rows: MonitorMatrixRow[]; coverage: MonitorCoverage; loading: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const { t, locale } = useI18n()
 const summary = computed(() => [

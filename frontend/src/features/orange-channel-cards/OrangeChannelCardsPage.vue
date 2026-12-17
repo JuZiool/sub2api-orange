@@ -27,7 +27,6 @@
             :row="row"
             :coverage="matrix.coverage"
             :multiplier="multipliers.get(Number(row.group_id))"
-            :admin="isAdmin"
             @models="openModels"
           />
         </div>
@@ -53,7 +52,6 @@
       :rows="modelRows"
       :coverage="modelCoverage || matrix.coverage"
       :loading="modelsLoading"
-      :admin="isAdmin"
       @close="closeModels"
     />
   </AppLayout>

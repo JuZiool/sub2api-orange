@@ -11,7 +11,6 @@ export default {
     modelDetails: '模型明细',
     modelWindow: '近 90 分钟',
     modelsInGroup: '该分组下的模型',
-    requestCount: '请求数',
     healthy: '正常',
     warning: '波动',
     critical: '异常',

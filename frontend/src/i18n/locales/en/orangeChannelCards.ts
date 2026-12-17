@@ -11,7 +11,6 @@ export default {
     modelDetails: 'Model details',
     modelWindow: 'Last 90 minutes',
     modelsInGroup: 'Models in this group',
-    requestCount: 'Requests',
     healthy: 'Healthy',
     warning: 'Fluctuating',
     critical: 'Critical',

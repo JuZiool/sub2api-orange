@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import zh from '@/i18n/locales/zh/orangeChannelCards'
 import OrangeChannelGroupCard from '../OrangeChannelGroupCard.vue'
+import OrangeChannelModelDetails from '../OrangeChannelModelDetails.vue'
 import { describe, expect, it } from 'vitest'
 import type { MonitorCoverage, MonitorMatrixRow } from '@/api/channelMonitorV2'
 import { buildOrangeTimeline, orangeHasSamples, rowStatus } from '../orangeChannelCardsFormat'
@@ -51,13 +52,13 @@ describe('Orange channel status cards', () => {
     expect(rowStatus(row(), { ...coverage, coverage_complete: true })).toBe('noTraffic')
   })
 
-  it.each([false, true])('shows actual metrics below the scoring threshold and protects counts (admin=%s)', async admin => {
+  it('shows metrics below the scoring threshold without exposing request counts', async () => {
     const group = row()
     Object.assign(group.metrics, { request_count: 12345, error_rate: 0.0018, cache_rate: 0.9246 })
     Object.assign(group.metrics.ttft, { avg_ms: 2340, p50_ms: 999 })
     group.buckets.push({ bucket_start: coverage.requested_start, metrics: group.metrics, health: group.health })
     const card = mount(OrangeChannelGroupCard, {
-      props: { admin, row: group, coverage, multiplier: 0.15 },
+      props: { row: group, coverage, multiplier: 0.15 },
       global: { plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh } })] },
     })
     expect(card.text()).toContain('0.15×')
@@ -70,11 +71,29 @@ describe('Orange channel status cards', () => {
     expect(buttons).toHaveLength(18)
     await buttons[0].trigger('focus')
     expect(card.get('[aria-live]').text()).toContain('99.82%')
-    expect(card.html().includes('12345')).toBe(admin)
+    expect(card.html()).not.toMatch(/请求数|requestCount|12345/)
     await buttons[3].trigger('click')
     expect(card.get('[aria-live]').text()).toContain('无调用')
     await buttons[17].trigger('mouseenter')
     expect(card.get('[aria-live]').text()).toContain('统计覆盖中')
     card.unmount()
+  })
+
+  it('omits request counts from the model summary and timeline even with full metrics', async () => {
+    const model = { ...row(), model: 'test-model' }
+    model.metrics.request_count = 12345
+    model.buckets.push({ bucket_start: coverage.requested_start, metrics: { ...model.metrics, request_count: 6789 }, health: model.health })
+    const drawer = mount(OrangeChannelModelDetails, {
+      props: { group: row(), rows: [model], coverage, loading: false },
+      global: {
+        stubs: { teleport: true },
+        plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh: { ...zh, common: { close: '关闭' } } } })],
+      },
+    })
+    await drawer.get('.timeline-slot').trigger('mouseenter')
+    expect(drawer.get('article').text()).toContain('test-model')
+    expect(drawer.get('[aria-live]').text()).toContain('成功率')
+    expect(drawer.html()).not.toMatch(/请求数|requestCount|12345|6789/)
+    drawer.unmount()
   })
 })

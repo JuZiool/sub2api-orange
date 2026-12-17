@@ -35,7 +35,7 @@ import { useI18n } from 'vue-i18n'
 import type { MonitorCoverage, MonitorMatrixRow } from '@/api/channelMonitorV2'
 import { buildOrangeTimeline, metricsFor, type OrangeTimelineSlot } from './orangeChannelCardsFormat'
 
-const props = defineProps<{ row: MonitorMatrixRow; coverage: MonitorCoverage; admin: boolean }>()
+const props = defineProps<{ row: MonitorMatrixRow; coverage: MonitorCoverage }>()
 const { t, locale } = useI18n()
 const slots = computed(() => buildOrangeTimeline(props.row, props.coverage))
 const selected = ref<OrangeTimelineSlot | null>(null)
@@ -51,15 +51,14 @@ function slotLabel(slot: OrangeTimelineSlot): string {
   const range = timeLabel(slot.start) + '–' + timeLabel(slot.end)
   if (slot.state === 'coverage') return range + ' · ' + t('orangeChannelCards.coverage')
   if (slot.state === 'no-traffic') return range + ' · ' + t('orangeChannelCards.noTraffic')
-  const { health, metrics } = slot.bucket!
-  const values = metricsFor(slot.bucket!)
+  const bucket = slot.bucket!
+  const values = metricsFor(bucket)
   const details = [
-    t('orangeChannelCards.' + health.overall),
+    t('orangeChannelCards.' + bucket.health.overall),
     t('orangeChannelCards.successRate') + ' ' + values.success,
     t('orangeChannelCards.cacheRate') + ' ' + values.cache,
     t('orangeChannelCards.averageTtft') + ' ' + values.ttft,
   ]
-  if (props.admin) details.push(t('orangeChannelCards.requestCount') + ' ' + metrics.request_count)
   return range + ' · ' + details.join(' · ')
 }
 </script>
