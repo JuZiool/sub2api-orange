@@ -1,5 +1,5 @@
 <template>
-  <article class="card [container-type:inline-size] min-w-0 overflow-hidden !rounded-2xl border border-gray-200 p-4 shadow-sm dark:border-dark-700 dark:!bg-dark-800">
+  <article class="card relative [container-type:inline-size] min-w-0 overflow-hidden !rounded-2xl border border-gray-200 p-4 shadow-sm dark:border-dark-700 dark:!bg-dark-800">
     <header class="flex min-h-12 items-start gap-3">
       <span :title="row.platform" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-300">
         <span class="sr-only">{{ row.platform }}</span><ProviderIcon :provider="row.platform" :size="20" />
