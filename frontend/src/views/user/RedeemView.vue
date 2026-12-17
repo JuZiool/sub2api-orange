@@ -19,6 +19,9 @@
         </div>
       </div>
 
+      <!-- Orange 特有：未开放且无发包历史时不展示入口。 -->
+      <UserPackets @changed="fetchHistory(1)" />
+
       <!-- Redeem Form -->
       <div class="card">
         <div class="p-6">
@@ -305,12 +308,12 @@
                   {{ formatHistoryValue(item) }}
                 </p>
                 <p
-                  v-if="!isAdminAdjustment(item.type)"
+                  v-if="!isAdminAdjustment(item.type) && !packetType(item.type)"
                   class="font-mono text-xs text-gray-400 dark:text-dark-500"
                 >
                   {{ item.code.slice(0, 8) }}...
                 </p>
-                <p v-else class="text-xs text-gray-400 dark:text-dark-500">
+                <p v-else-if="!packetType(item.type)" class="text-xs text-gray-400 dark:text-dark-500">
                   {{ t('redeem.adminAdjustment') }}
                 </p>
                 <!-- Display notes for admin adjustments -->
@@ -369,7 +372,8 @@
 <script setup lang="ts">
 // Orange 特有：仅红包展示领取结果与专用提示，普通兑换保留上游文案。
 import PacketReceipt from '@/features/lucky-packet/PacketReceipt.vue'
-import { packetErrorKey, successKey } from '@/features/lucky-packet/packet'
+import UserPackets from '@/features/lucky-packet/UserPackets.vue'
+import { packetErrorKey, successKey, packetType } from '@/features/lucky-packet/packet'
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -412,7 +416,7 @@ const contactInfo = ref('')
 
 // Helper functions for history display
 const isBalanceType = (type: string) => {
-  return type === 'balance' || type === 'admin_balance'
+  return type === 'balance' || type === 'admin_balance' || packetType(type)
 }
 
 const isSubscriptionType = (type: string) => {
@@ -424,6 +428,7 @@ const isAdminAdjustment = (type: string) => {
 }
 
 const getHistoryItemTitle = (item: RedeemHistoryItem) => {
+  if (packetType(item.type)) return t('orangePacket.' + item.type)
   if (item.type === 'balance') {
     return t('redeem.balanceAddedRedeem')
   } else if (item.type === 'admin_balance') {

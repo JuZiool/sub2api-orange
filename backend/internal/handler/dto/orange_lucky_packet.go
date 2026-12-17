@@ -7,6 +7,7 @@ import (
 )
 
 type OrangeLuckyPacket struct {
+	ID         int64     `json:"id"`
 	Code       string    `json:"code"`
 	TotalCents int64     `json:"total_cents"`
 	Shares     int64     `json:"shares"`
@@ -15,7 +16,7 @@ type OrangeLuckyPacket struct {
 }
 
 func OrangePacketFromService(p service.OrangeLuckyPacket) OrangeLuckyPacket {
-	return OrangeLuckyPacket{Code: p.Code, TotalCents: p.TotalCents, Shares: p.Shares, Remaining: p.Remaining, ExpiresAt: p.ExpiresAt}
+	return OrangeLuckyPacket{ID: p.ID, Code: p.Code, TotalCents: p.TotalCents, Shares: p.Shares, Remaining: p.Remaining, ExpiresAt: p.ExpiresAt}
 }
 
 type OrangePacketResult struct {

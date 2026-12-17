@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -18,7 +16,7 @@ func orangePacketRow(ctx context.Context, client *dbent.Client, query string, ar
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
 			return err
@@ -37,17 +35,17 @@ func (r *redeemCodeRepository) CreateOrangePacket(ctx context.Context, p *servic
 func (r *redeemCodeRepository) OrangePacketByID(ctx context.Context, id int64) (*service.OrangeLuckyPacket, error) {
 	p := service.OrangeLuckyPacket{ID: id}
 	err := orangePacketRow(ctx, r.client, `SELECT code,total_cents,shares,remaining,expires_at
- FROM orange_lucky_packets WHERE id=$1`, []any{id}, &p.Code, &p.TotalCents, &p.Shares, &p.Remaining, &p.ExpiresAt)
+ FROM orange_lucky_packets WHERE id=$1 AND sender_id IS NULL`, []any{id}, &p.Code, &p.TotalCents, &p.Shares, &p.Remaining, &p.ExpiresAt)
 	return &p, err
 }
 
 func (r *redeemCodeRepository) RecentOrangePackets(ctx context.Context) ([]service.OrangeLuckyPacket, error) {
 	rows, err := r.client.QueryContext(ctx, `SELECT id,code,total_cents,shares,remaining,expires_at
- FROM orange_lucky_packets ORDER BY id DESC LIMIT 20`)
+ FROM orange_lucky_packets WHERE sender_id IS NULL ORDER BY id DESC LIMIT 20`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	packets := make([]service.OrangeLuckyPacket, 0, 20)
 	for rows.Next() {
 		var p service.OrangeLuckyPacket
@@ -67,8 +65,10 @@ func (r *redeemCodeRepository) ClaimOrangePacket(ctx context.Context, code strin
 	defer func() { _ = tx.Rollback() }()
 	client := tx.Client()
 	var id, cents, shares int64
-	err = orangePacketRow(ctx, client, `SELECT id,remaining_cents,remaining FROM orange_lucky_packets
- WHERE code=$1 FOR UPDATE`, []any{code}, &id, &cents, &shares)
+	var sender sql.NullInt64
+	var returned bool
+	err = orangePacketRow(ctx, client, `SELECT id,remaining_cents,remaining,sender_id,refunded_at IS NOT NULL FROM orange_lucky_packets
+ WHERE code=$1 FOR UPDATE`, []any{code}, &id, &cents, &shares, &sender, &returned)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -87,6 +87,12 @@ func (r *redeemCodeRepository) ClaimOrangePacket(ctx context.Context, code strin
 	}
 	if previous > 0 {
 		return &service.OrangeLuckyClaim{Cents: previous, Repeated: true}, nil
+	}
+	if sender.Valid && sender.Int64 == userID {
+		return nil, service.ErrPacketSelf
+	}
+	if returned {
+		return nil, service.ErrOrangePacketExpired
 	}
 	if shares == 0 {
 		return nil, service.ErrOrangePacketEmpty
@@ -119,16 +125,12 @@ func (r *redeemCodeRepository) ClaimOrangePacket(ctx context.Context, code strin
 		return nil, service.ErrUserNotFound
 	}
 
-	// Create 使用仓储自身的 client，显式绑定至同一事务。流水不包含可分享的红包码。
-	receipt, err := service.GenerateRedeemCode()
-	if err != nil {
-		return nil, err
+	kind := service.AdjustmentTypeAdminBalance
+	if sender.Valid {
+		kind = service.OrangePacketReceive
 	}
-	now := time.Now()
 	ledger := redeemCodeRepository{client: client}
-	err = ledger.Create(ctx, &service.RedeemCode{Code: receipt, Type: service.AdjustmentTypeAdminBalance,
-		Value: float64(amount) / 100, Status: service.StatusUsed, UsedBy: &userID, UsedAt: &now, Notes: fmt.Sprintf("拼手气红包 #%d", id)})
-	if err != nil {
+	if err = ledger.packetReceipt(ctx, userID, id, amount, kind); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(); err != nil {

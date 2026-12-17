@@ -89,7 +89,7 @@ func (s *RedeemService) TryOrangePacket(ctx context.Context, userID int64, code 
 	}
 	claim, err := repo.ClaimOrangePacket(ctx, code, userID, drawOrangeCents)
 	if err == nil && claim != nil && !claim.Repeated {
-		s.invalidateRedeemCaches(context.WithoutCancel(ctx), userID, &RedeemCode{Type: RedeemTypeBalance})
+		s.invalidatePacketBalance(ctx, userID)
 	}
 	return claim, err
 }

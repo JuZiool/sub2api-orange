@@ -46,6 +46,11 @@ func RegisterOrangeRoutes(
 	authenticated.Use(panelRateLimiter.Global())
 	authenticated.Use(gin.HandlerFunc(auditLog))
 	{
+		// Orange 特有：个人红包缺省禁止新发，仍可查询及领取存量。
+		authenticated.POST("/orange/lucky-packets", panelRateLimiter.Heavy(), h.Redeem.SendUserPacket)
+		authenticated.GET("/orange/lucky-packets", h.Redeem.MyPackets)
+		authenticated.GET("/orange/lucky-packets/limits", h.Redeem.UserPacketLimits)
+		authenticated.GET("/orange/lucky-packets/:id", h.Redeem.MyPackets)
 		authenticated.GET("/orange/canvas/keys", h.APIKey.OrangeCanvasKeys(settingService))
 		authenticated.GET("/usage/ranking", panelRateLimiter.Heavy(), h.Usage.OrangeRanking)
 		authenticated.GET("/orange/downgrade-test/latest", panelRateLimiter.Heavy(), h.Admin.OrangeDowngradeTest.PublicLatest)
@@ -62,7 +67,12 @@ func RegisterOrangeRoutes(
 	{
 		admin.GET("/orange/features", h.Setting.OrangeAdminGetFeatures)
 		admin.PUT("/orange/features", h.Setting.OrangeAdminUpdateFeatures)
-		// Orange 特有：仅管理员创建和查看拼手气红包，用户复用原兑换入口。
+		// Orange 特有：后台免费发放、审计与设置，用户发包开关不影响后台。
+		admin.GET("/orange/lucky-packets/settings", h.Redeem.AdminPacketSettings)
+		admin.PUT("/orange/lucky-packets/settings", h.Redeem.AdminPacketSettings)
+		admin.GET("/orange/lucky-packets/records", h.Redeem.AdminPacketRecords)
+		admin.GET("/orange/lucky-packets/records/:id", h.Redeem.AdminPacketRecords)
+		admin.GET("/orange/lucky-packets/records/:id/code", h.Redeem.AdminPacketCode)
 		admin.POST("/orange/lucky-packets", h.Admin.Redeem.CreateOrangePacket)
 		admin.GET("/orange/lucky-packets", h.Admin.Redeem.RecentOrangePackets)
 		// Orange 特有：管理员读取完整密钥配置与原子编辑；用户端归属校验不变。

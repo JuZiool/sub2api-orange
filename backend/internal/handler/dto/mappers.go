@@ -673,7 +673,8 @@ func redeemCodeFromServiceBase(rc *service.RedeemCode) RedeemCode {
 
 	// For admin_balance/admin_concurrency types, include notes so users can see
 	// why they were charged or credited by admin
-	if (rc.Type == "admin_balance" || rc.Type == "admin_concurrency") && rc.Notes != "" {
+	// Orange 特有：只额外公开规范红包备注，其他流水保持原规则。
+	if (rc.Type == "admin_balance" || rc.Type == "admin_concurrency" || orangePacketNote(rc)) && rc.Notes != "" {
 		out.Notes = &rc.Notes
 	}
 

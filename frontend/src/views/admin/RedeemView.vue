@@ -125,14 +125,15 @@
                     : 'badge-primary'
               ]"
             >
-              {{ t('admin.redeem.types.' + value) }}
+              {{ t((packetType(value) ? 'orangePacket.' : 'admin.redeem.types.') + value) }}
             </span>
             <PacketNote :row="row" />
           </template>
 
           <template #cell-value="{ value, row }">
             <span class="text-sm font-medium text-gray-900 dark:text-white">
-              <template v-if="row.type === 'balance'">${{ value.toFixed(2) }}</template>
+              <template v-if="packetType(row.type)">{{ value > 0 ? '+' : '' }}${{ value.toFixed(2) }}</template>
+              <template v-else-if="row.type === 'balance'">${{ value.toFixed(2) }}</template>
               <template v-else-if="row.type === 'subscription'">
                 {{ row.validity_days || 30 }} {{ t('admin.redeem.days') }}
                 <span v-if="row.group" class="ml-1 text-xs text-gray-500 dark:text-gray-400"
@@ -616,6 +617,7 @@
 // Orange 特有：独立红包入口，未打开时不请求数据，不改变原生成流程。
 import PacketManager from '@/features/lucky-packet/PacketManager.vue'
 // Orange 特有：展示已领取红包的来源备注，其他流水保留原类型样式。
+import { packetType } from '@/features/lucky-packet/packet'
 import PacketNote from '@/features/lucky-packet/PacketNote.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

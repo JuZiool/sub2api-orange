@@ -135,8 +135,12 @@ func provideCleanup(
 	openAIAutoReset *service.OpenAIQuotaAutoResetService,
 	promptAudit *securityaudit.PromptService,
 	pluginManager *service.PluginManager,
+	// Orange 特有：未启用新发时仍需处理历史余款，无红包则空跑。
+	redeem *service.RedeemService,
 ) func() {
+	stopPacketReturns := redeem.StartOrangePacketReturns()
 	return func() {
+		stopPacketReturns()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 

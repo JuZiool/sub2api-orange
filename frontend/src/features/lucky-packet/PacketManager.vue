@@ -3,8 +3,17 @@
     <Icon name="gift" size="md" class="mr-2 text-red-500" />
     {{ t('orangePacket.title') }}
   </button>
-  <BaseDialog :show="visible" :title="t('orangePacket.title')" :show-close-button="!saving"
+  <BaseDialog :show="visible" :width="tab === 'records' ? 'wide' : 'normal'" :title="t('orangePacket.title')" :show-close-button="!saving"
     :close-on-escape="!saving" @close="visible = false">
+    <div class="mb-5 flex gap-1 rounded-xl bg-gray-100 p-1 dark:bg-dark-800">
+      <button v-for="key in tabs" :key="key" type="button" :disabled="saving"
+        :aria-pressed="key === tab" class="flex-1 rounded-lg px-2 py-2 text-sm font-medium transition"
+        :class="tab === key ? 'bg-white text-primary-600 shadow-sm dark:bg-dark-700 dark:text-primary-400' : 'text-gray-500 dark:text-dark-300'"
+        @click="tab = key">{{ t('orangePacket.' + key) }}</button>
+    </div>
+    <PacketRecords v-if="tab === 'records'" admin />
+    <PacketSettings v-else-if="tab === 'settings'" @saving="saving = $event" />
+    <div v-show="tab === 'send'">
     <form class="space-y-4" @submit.prevent="submit">
       <p class="text-sm text-gray-600 dark:text-dark-300">{{ t('orangePacket.hint') }}</p>
       <div class="grid grid-cols-2 gap-3">
@@ -45,7 +54,7 @@
           {{ t('orangePacket.created') }}
         </p>
         <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <strong class="tabular-nums">${{ (p.total_cents / 100).toFixed(2) }}</strong>
+          <strong class="tabular-nums"><span v-if="p.id">#{{ p.id }} · </span>${{ (p.total_cents / 100).toFixed(2) }}</strong>
           <span>{{ t('orangePacket.progress', { used: p.shares - p.remaining, total: p.shares }) }}</span>
         </div>
         <div class="my-2 h-1 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
@@ -62,6 +71,7 @@
         </div>
       </li>
     </ul>
+    </div>
   </BaseDialog>
 </template>
 
@@ -72,10 +82,14 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { createPacket, recentPackets, type LuckyPacket } from './api/orange'
+import PacketSettings from './PacketSettings.vue'
+import PacketRecords from './PacketRecords.vue'
 import { packetCents } from './packet'
 
 const { t, locale } = useI18n()
 const { copyToClipboard } = useClipboard()
+const tabs = ['send', 'records', 'settings'] as const
+const tab = ref<typeof tabs[number]>('send')
 const visible = ref(false)
 const saving = ref(false)
 const loading = ref(false)
@@ -98,6 +112,7 @@ function status(p: LuckyPacket) {
 }
 
 function open() {
+  tab.value = 'send'
   visible.value = true
   latest.value = ''
   void refresh()

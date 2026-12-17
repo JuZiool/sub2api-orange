@@ -105,6 +105,7 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		nil, // openAIAutoReset
 		nil, // promptAudit
 		nil, // pluginManager
+		nil, // Orange 特有：没有红包服务时无需启动退回任务。
 	)
 
 	require.NotPanics(t, func() {
