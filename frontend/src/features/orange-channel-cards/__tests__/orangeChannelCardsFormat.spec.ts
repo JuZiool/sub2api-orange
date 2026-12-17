@@ -3,7 +3,9 @@ import { createI18n } from 'vue-i18n'
 import zh from '@/i18n/locales/zh/orangeChannelCards'
 import OrangeChannelGroupCard from '../OrangeChannelGroupCard.vue'
 import OrangeChannelModelDetails from '../OrangeChannelModelDetails.vue'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+import OrangeChannelTimeline from '../OrangeChannelTimeline.vue'
 import type { MonitorCoverage, MonitorMatrixRow } from '@/api/channelMonitorV2'
 import { buildOrangeTimeline, orangeHasSamples, rowStatus } from '../orangeChannelCardsFormat'
 
@@ -69,14 +71,24 @@ describe('Orange channel status cards', () => {
     expect(card.text()).not.toContain('18 格')
     const buttons = card.findAll('.timeline-slot')
     expect(buttons).toHaveLength(18)
+    expect(card.find('[aria-live]').exists()).toBe(false)
+    expect(tooltip()).toBeNull()
     await buttons[0].trigger('focus')
-    expect(card.get('[aria-live]').text()).toContain('99.82%')
+    expect(tooltip()?.textContent).toContain('99.82%')
+    expect(tooltip()?.textContent).toContain('92.46%')
+    expect(tooltip()?.textContent).toContain('2.34s')
+    expect(tooltip()?.textContent).toContain('样本不足')
+    expect(tooltip()?.textContent).not.toMatch(/请求数|requestCount|12345/)
+    expect(buttons[0].attributes('aria-label')).toContain('2.34s')
     expect(card.html()).not.toMatch(/请求数|requestCount|12345/)
     await buttons[3].trigger('click')
-    expect(card.get('[aria-live]').text()).toContain('无调用')
-    await buttons[17].trigger('mouseenter')
-    expect(card.get('[aria-live]').text()).toContain('统计覆盖中')
+    expect(tooltip()?.textContent).toContain('该时段暂无调用记录')
+    expect(tooltip()?.querySelector('dl')).toBeNull()
+    await buttons[17].trigger('pointerenter')
+    expect(tooltip()?.textContent).toContain('统计覆盖中')
+    expect(tooltip()?.textContent).toContain('统计数据尚未覆盖该时段')
     card.unmount()
+    expect(tooltip()).toBeNull()
   })
 
   it('omits request counts from the model summary and timeline even with full metrics', async () => {
@@ -90,10 +102,106 @@ describe('Orange channel status cards', () => {
         plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh: { ...zh, common: { close: '关闭' } } } })],
       },
     })
-    await drawer.get('.timeline-slot').trigger('mouseenter')
+    await drawer.get('.timeline-slot').trigger('pointerenter')
     expect(drawer.get('article').text()).toContain('test-model')
-    expect(drawer.get('[aria-live]').text()).toContain('成功率')
+    expect(drawer.get('[role="tooltip"]').text()).toContain('成功率')
+    expect(drawer.get('[role="tooltip"]').text()).toContain('test-model')
     expect(drawer.html()).not.toMatch(/请求数|requestCount|12345|6789/)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(drawer.find('[role="tooltip"]').exists()).toBe(false)
+    expect(drawer.emitted('close')).toBeUndefined()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(drawer.emitted('close')).toHaveLength(1)
     drawer.unmount()
+  })
+})
+
+const tooltip = () => document.body.querySelector<HTMLElement>('[role="tooltip"]')
+function timeline(name = '分组甲') {
+  return mount(OrangeChannelTimeline, {
+    props: { row: { ...row(), group_name: name }, coverage },
+    global: { plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh } })] },
+  })
+}
+
+describe('Orange timeline tooltip', () => {
+  it('keeps a single panel across gaps and cards, then dismisses on leave', async () => {
+    vi.useFakeTimers()
+    const first = timeline()
+    const second = timeline('分组乙')
+    try {
+      const slots = first.findAll('button')
+      await slots[0].trigger('pointerenter')
+      const panel = tooltip()
+      await slots[0].trigger('pointerleave')
+      await slots[3].trigger('pointerenter')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(tooltip()).toBe(panel)
+      expect(panel?.textContent).toContain('无调用')
+      await second.get('button').trigger('pointerenter')
+      expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(1)
+      expect(tooltip()?.textContent).toContain('分组乙')
+      await second.get('button').trigger('pointerleave')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(tooltip()).toBeNull()
+    } finally {
+      first.unmount()
+      second.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it('handles touch focus before click, repeated taps and outside dismissal', async () => {
+    const bar = timeline()
+    const slot = bar.get('button')
+    await slot.trigger('pointerenter', { pointerType: 'touch' })
+    expect(tooltip()).toBeNull()
+    await slot.trigger('focus')
+    await slot.trigger('click')
+    await slot.trigger('pointerleave', { pointerType: 'touch' })
+    expect(tooltip()).not.toBeNull()
+    await slot.trigger('click')
+    expect(tooltip()).toBeNull()
+    await slot.trigger('click')
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(tooltip()).toBeNull()
+    await slot.trigger('focus')
+    await slot.trigger('blur')
+    expect(tooltip()).toBeNull()
+    bar.unmount()
+  })
+
+  it('updates the active interval on refresh and clears it when it expires', async () => {
+    const bar = timeline()
+    await bar.get('button').trigger('focus')
+    const fresh = row()
+    fresh.health.overall = 'warning'
+    fresh.buckets.push({ bucket_start: coverage.requested_start, metrics: fresh.metrics, health: fresh.health })
+    await bar.setProps({ row: fresh })
+    expect(tooltip()?.textContent).toContain('波动')
+    await bar.setProps({ coverage: { ...coverage, requested_end: '2026-12-17T09:35:00.000Z' } })
+    expect(tooltip()).toBeNull()
+    bar.unmount()
+  })
+
+  it('flips below a top-edge cell, clamps horizontally and closes on scroll', async () => {
+    const bar = timeline()
+    const slot = bar.get('button')
+    vi.spyOn(slot.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 8, 16, 24))
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(256)
+    try {
+      await slot.trigger('focus')
+      expect(tooltip()?.dataset.side).toBe('bottom')
+      expect(tooltip()?.style.left).toBe('12px')
+      expect(tooltip()?.style.getPropertyValue('--arrow')).toBe('20px')
+    } finally {
+      width.mockRestore()
+    }
+    document.body.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(tooltip()).toBeNull()
+    bar.unmount()
   })
 })
