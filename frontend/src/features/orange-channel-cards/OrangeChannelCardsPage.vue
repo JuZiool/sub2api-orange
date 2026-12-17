@@ -1,14 +1,15 @@
 <template>
-  <AppLayout>
-    <section class="flex h-[calc(100dvh-8rem)] min-h-[440px] flex-col gap-4">
+  <AppLayout class="orange-channel-layout">
+    <section class="channel-page flex h-full flex-col gap-4" :inert="!!selectedGroup">
       <header class="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 class="text-xl font-black text-gray-900 dark:text-white">{{ t('channelMonitorV2.title') }}</h1>
+          <h1 class="text-xl font-black text-gray-900 dark:text-white">{{ t('nav.channelStatus') }}</h1>
           <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-            <span class="h-2 w-2 rounded-full" :class="loading ? 'bg-gray-400' : 'bg-emerald-500'" aria-hidden="true" />
-            <span v-if="matrix?.coverage.data_through">{{ t('orangeChannelCards.updated', { time: formatTime(matrix.coverage.data_through) }) }}</span>
-            <span v-else>{{ t('common.loading') }}</span>
-            <span v-if="matrix && !matrix.coverage.coverage_complete && !bootstrapActive" class="badge badge-warning">{{ t('channelMonitorV2.partialCoverage') }}</span>
+            <span class="h-2 w-2 rounded-full" :class="loading || !matrix ? 'bg-gray-400' : 'bg-emerald-500'" aria-hidden="true" />
+            <span v-if="matrix?.coverage.bucket_seconds && matrix.coverage.data_through">{{ t('orangeChannelCards.updated', { time: formatTime(matrix.coverage.data_through) }) }}</span>
+            <span v-else-if="loading">{{ t('common.loading') }}</span>
+            <span v-if="matrix">{{ t('orangeChannelCards.refresh', { seconds: refreshSeconds }) }}</span>
+            <span v-if="matrix?.coverage.bucket_seconds && !matrix.coverage.coverage_complete && !bootstrapActive" class="badge badge-warning">{{ t('channelMonitorV2.partialCoverage') }}</span>
             <span v-if="bootstrapActive" class="badge badge-primary">{{ t('channelMonitorV2.bootstrap.progress', { percent: bootstrapPercent }) }}</span>
           </p>
         </div>
@@ -18,8 +19,8 @@
       </header>
 
       <div v-if="loading && !matrix" class="flex min-h-0 flex-1 items-center justify-center text-sm text-gray-500">{{ t('common.loading') }}</div>
-      <div v-else-if="matrix?.items.length" class="min-h-0 flex-1 overflow-y-auto pb-2 pr-1">
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      <div v-else-if="matrix && cardRows.length" class="min-h-0 flex-1 overflow-y-auto pb-2 pr-1">
+        <div class="group-grid grid gap-4">
           <OrangeChannelGroupCard
             v-for="row in cardRows"
             :key="row.platform + ':' + row.group_id"
@@ -38,21 +39,19 @@
       <footer class="flex shrink-0 flex-wrap items-center justify-between gap-x-5 gap-y-2 border-t border-gray-200 bg-white px-4 py-3 text-[11px] text-gray-600 shadow-[0_-5px_16px_rgba(23,53,75,0.05)] dark:border-dark-700 dark:bg-dark-800 dark:text-gray-300">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2" :aria-label="t('orangeChannelCards.legend')">
           <span>{{ t('orangeChannelCards.bucketSize') }}</span>
-          <span class="inline-flex items-center gap-1.5"><i class="legend-dot bg-emerald-500" />{{ t('orangeChannelCards.healthy') }}</span>
-          <span class="inline-flex items-center gap-1.5"><i class="legend-dot bg-amber-500" />{{ t('orangeChannelCards.warning') }}</span>
-          <span class="inline-flex items-center gap-1.5"><i class="legend-dot bg-red-500" />{{ t('orangeChannelCards.critical') }}</span>
-          <span class="inline-flex items-center gap-1.5"><i class="legend-dot bg-gray-400" />{{ t('orangeChannelCards.noTraffic') }}</span>
-          <span class="inline-flex items-center gap-1.5"><i class="legend-dot bg-gray-300" />{{ t('orangeChannelCards.coverage') }}</span>
+          <span v-for="(key, color) in legend" :key="key" class="inline-flex items-center gap-1.5">
+            <i class="orange-status-color h-2 w-2 rounded-full" :class="'health-' + color" />{{ t('orangeChannelCards.' + key) }}
+          </span>
         </div>
-        <p class="m-0">{{ t('orangeChannelCards.privacyHint') }}</p>
+        <p class="m-0"><span v-if="!isAdmin">{{ t('orangeChannelCards.privacyHint') }} · </span>{{ t('orangeChannelCards.chooseSlot') }}</p>
       </footer>
     </section>
 
     <OrangeChannelModelDetails
-      :open="Boolean(selectedGroup && drawerOpen)"
-      :group="selectedGroup || emptyGroup"
+      v-if="selectedGroup && matrix"
+      :group="selectedGroup"
       :rows="modelRows"
-      :coverage="modelCoverage || matrix?.coverage || emptyCoverage"
+      :coverage="modelCoverage || matrix.coverage"
       :loading="modelsLoading"
       :admin="isAdmin"
       @close="closeModels"
@@ -61,7 +60,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MonitorCoverage, MonitorMatrixResponse, MonitorMatrixRow, MonitorSnapshot } from '@/api/channelMonitorV2'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -85,7 +84,8 @@ const selectedGroup = ref<MonitorMatrixRow | null>(null)
 const modelRows = ref<MonitorMatrixRow[]>([])
 const modelCoverage = ref<MonitorCoverage | null>(null)
 const modelsLoading = ref(false)
-const drawerOpen = ref(false)
+const legend = { healthy: 'healthy', warning: 'warning', critical: 'critical', idle: 'noTraffic', unknown: 'unknown', pending: 'coverage' }
+const refreshSeconds = computed(() => bootstrapActive.value ? 10 : snapshot.value?.config.refresh_interval_seconds || 300)
 let controller: AbortController | null = null
 let sequence = 0
 let timer: number | null = null
@@ -94,8 +94,6 @@ let modelController: AbortController | null = null
 const cardRows = computed(() => (matrix.value?.items || []).filter((row) => Number(row.group_id) > 0))
 const bootstrapActive = computed(() => Boolean(snapshot.value?.coverage.bootstrap?.active))
 const bootstrapPercent = computed(() => Math.max(0, Math.min(100, Math.round(snapshot.value?.coverage.bootstrap?.progress_percent || 0))) )
-const emptyGroup = { platform: '', group_id: 0, group_name: '', metrics: { error_rate: 0, cache_rate: 0, request_count: 0, ttft: { avg_ms: null } }, health: { overall: 'unknown', error_rate: 'unknown', ttft: 'unknown', cache: 'unknown', minimum_sample: 0 }, buckets: [] } as unknown as MonitorMatrixRow
-const emptyCoverage = { requested_start: '', requested_end: '', coverage_start: '', data_through: '', computed_at: '', aggregation_lag_seconds: 0, coverage_complete: false, bucket_seconds: 300 } as MonitorCoverage
 
 function formatTime(value: string) {
   return new Intl.DateTimeFormat(locale.value || undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(value))
@@ -103,7 +101,7 @@ function formatTime(value: string) {
 
 function scheduleRefresh() {
   if (timer != null) window.clearInterval(timer)
-  const seconds = bootstrapActive.value ? 10 : snapshot.value?.config.refresh_interval_seconds || 60
+  const seconds = refreshSeconds.value
   timer = window.setInterval(() => { if (!loading.value) void reload() }, Math.max(10, seconds) * 1000)
 }
 
@@ -118,11 +116,19 @@ async function reload() {
     getOrangeMonitorSnapshot(isAdmin.value, request.signal),
     getOrangeGroupMultipliers(isAdmin.value),
   ])
-  if (id !== sequence) return
-  if (results[0].status === 'fulfilled') matrix.value = results[0].value
-  else if ((results[0].reason as { name?: string })?.name !== 'CanceledError' && (results[0].reason as { name?: string })?.name !== 'AbortError') appStore.showError(extractApiErrorMessage(results[0].reason, t('channelMonitorV2.loadFailed')))
+  if (id !== sequence || request.signal.aborted) return
+  matrix.value = results[0].status === 'fulfilled' ? results[0].value : null
+  if (results[0].status === 'rejected') {
+    appStore.showError(extractApiErrorMessage(results[0].reason, t('channelMonitorV2.loadFailed')))
+  }
   if (results[1].status === 'fulfilled') snapshot.value = results[1].value
-  if (results[2].status === 'fulfilled') multipliers.value = results[2].value
+  multipliers.value = results[2].status === 'fulfilled' ? results[2].value : new Map()
+  const current = selectedGroup.value
+  if (current) {
+    const next = cardRows.value.find(row => row.group_id === current.group_id && row.platform === current.platform)
+    if (next) void openModels(next)
+    else closeModels()
+  }
   loading.value = false
   scheduleRefresh()
 }
@@ -131,7 +137,6 @@ async function openModels(row: MonitorMatrixRow) {
   selectedGroup.value = row
   modelRows.value = []
   modelCoverage.value = matrix.value?.coverage || null
-  drawerOpen.value = true
   modelController?.abort()
   modelController = new AbortController()
   const signal = modelController.signal
@@ -139,7 +144,7 @@ async function openModels(row: MonitorMatrixRow) {
   try {
     const result = await getOrangeGroupModels(isAdmin.value, Number(row.group_id), signal)
     if (!signal.aborted && selectedGroup.value?.group_id === row.group_id) {
-      modelRows.value = result.items.filter((item) => item.model)
+      modelRows.value = (result.items || []).filter(item => item.model && item.platform === row.platform && item.group_id === row.group_id)
       modelCoverage.value = result.coverage
     }
   } catch (error) {
@@ -150,15 +155,40 @@ async function openModels(row: MonitorMatrixRow) {
 }
 
 function closeModels() {
-  drawerOpen.value = false
+  selectedGroup.value = null
+  modelRows.value = []
   modelController?.abort()
   modelsLoading.value = false
 }
 
-onMounted(() => void reload())
+watch([() => authStore.user?.id, isAdmin], () => {
+  closeModels()
+  matrix.value = null
+  snapshot.value = null
+  multipliers.value.clear()
+  if (authStore.user) void reload()
+}, { immediate: true, flush: 'sync' })
 onBeforeUnmount(() => {
   controller?.abort()
   modelController?.abort()
   if (timer != null) window.clearInterval(timer)
 })
 </script>
+
+<style scoped>
+.orange-channel-layout :deep(.orange-layout-main) {
+  height: 100dvh;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.orange-channel-layout :deep(main) { min-height: 0; padding: 0; }
+.channel-page { container-type: inline-size; }
+.channel-page > header { padding: 1.25rem clamp(1rem, 2.2cqw, 2rem) 0; }
+.channel-page > div { padding-inline: clamp(1rem, 2.2cqw, 2rem); }
+.group-grid { grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 610px) { .group-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@container (min-width: 900px) { .group-grid { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+@container (min-width: 1200px) { .group-grid { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+</style>

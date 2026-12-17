@@ -2,15 +2,15 @@
   <section class="mt-3">
     <div class="mb-2 flex items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
       <span>{{ t('orangeChannelCards.recentCalls') }}</span>
-      <span class="tabular-nums">{{ t('orangeChannelCards.updated', { time: timeLabel(coverage.data_through) }) }}</span>
     </div>
     <div class="grid grid-cols-[repeat(18,minmax(0,1fr))] gap-1" role="group" :aria-label="t('orangeChannelCards.timelineLabel', { group: row.group_name || row.group_id })">
       <button
         v-for="slot in slots"
         :key="slot.start"
         type="button"
-        class="timeline-slot h-3 min-w-0 rounded-sm transition hover:scale-y-125 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-500"
-        :class="[slot.healthClass, { 'opacity-60': slot.state === 'coverage' }]"
+        class="orange-status-color timeline-slot relative h-6 border-y-[6px] border-transparent bg-clip-padding min-w-0 rounded-sm transition hover:scale-y-125 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-500"
+        :class="slot.healthClass"
+        :aria-pressed="selected?.start === slot.start"
         :aria-label="slotLabel(slot)"
         @mouseenter="selected = slot"
         @focus="selected = slot"
@@ -33,15 +33,14 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MonitorCoverage, MonitorMatrixRow } from '@/api/channelMonitorV2'
-import { formatMonitorMs, formatMonitorPercent } from '@/features/channel-monitor-v2/monitorFormat'
-import { buildOrangeTimeline, orangeHasSamples, orangeHealthLabel, type OrangeTimelineSlot } from './orangeChannelCardsFormat'
+import { buildOrangeTimeline, metricsFor, type OrangeTimelineSlot } from './orangeChannelCardsFormat'
 
 const props = defineProps<{ row: MonitorMatrixRow; coverage: MonitorCoverage; admin: boolean }>()
 const { t, locale } = useI18n()
 const slots = computed(() => buildOrangeTimeline(props.row, props.coverage))
 const selected = ref<OrangeTimelineSlot | null>(null)
 
-watch(slots, () => { selected.value = null })
+watch(slots, (next) => { selected.value = next.find(slot => slot.start === selected.value?.start) ?? null })
 
 function timeLabel(value?: string) {
   if (!value) return '—'
@@ -52,27 +51,28 @@ function slotLabel(slot: OrangeTimelineSlot): string {
   const range = timeLabel(slot.start) + '–' + timeLabel(slot.end)
   if (slot.state === 'coverage') return range + ' · ' + t('orangeChannelCards.coverage')
   if (slot.state === 'no-traffic') return range + ' · ' + t('orangeChannelCards.noTraffic')
-  const metrics = slot.bucket!.metrics
-  const health = slot.bucket!.health
-  const success = health.overall === 'unknown' && health.score == null ? '-' : formatMonitorPercent(1 - metrics.error_rate)
-  const details = [orangeHealthLabel(health, orangeHasSamples(slot.bucket!, props.admin), t), t('orangeChannelCards.successRate') + ' ' + success, t('orangeChannelCards.cacheRate') + ' ' + formatMonitorPercent(metrics.cache_rate), t('orangeChannelCards.averageTtft') + ' ' + formatMonitorMs(metrics.ttft.avg_ms)]
+  const { health, metrics } = slot.bucket!
+  const values = metricsFor(slot.bucket!)
+  const details = [
+    t('orangeChannelCards.' + health.overall),
+    t('orangeChannelCards.successRate') + ' ' + values.success,
+    t('orangeChannelCards.cacheRate') + ' ' + values.cache,
+    t('orangeChannelCards.averageTtft') + ' ' + values.ttft,
+  ]
   if (props.admin) details.push(t('orangeChannelCards.requestCount') + ' ' + metrics.request_count)
   return range + ' · ' + details.join(' · ')
 }
 </script>
 
 <style scoped>
-.health-score10 { background: #16a34a; }
-.health-score9 { background: #22c55e; }
-.health-score8 { background: #4ade80; }
-.health-score7 { background: #a3e635; }
-.health-score6 { background: #facc15; }
-.health-score5 { background: #fbbf24; }
-.health-score4 { background: #f59e0b; }
-.health-score3 { background: #f97316; }
-.health-score2, .health-score1, .health-score0 { background: #ef4444; }
-.health-healthy { background: #22c55e; }
-.health-warning { background: #f59e0b; }
-.health-critical { background: #ef4444; }
-.health-unknown { background: #9ca3af; }
+.timeline-slot[aria-pressed="true"] { transform: scaleY(1.3); }
+</style>
+
+<style>
+.orange-status-color.health-healthy { background-color: #22b879; }
+.orange-status-color.health-warning { background-color: #e9a52f; }
+.orange-status-color.health-critical { background-color: #e96366; }
+.orange-status-color.health-unknown { background-color: #8695b3; }
+.orange-status-color.health-idle { background-color: #cbd5e1; }
+.orange-status-color.health-pending { background-image: repeating-linear-gradient(120deg,#a1a1aa 0 2px,#e4e4e7 2px 4px); }
 </style>

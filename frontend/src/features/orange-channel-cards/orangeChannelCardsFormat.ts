@@ -1,5 +1,5 @@
-import type { MonitorCoverage, MonitorHealth, MonitorMatrixBucket, MonitorMatrixRow } from '@/api/channelMonitorV2'
-import { healthScoreClass, formatMonitorMs, formatMonitorPercent } from '@/features/channel-monitor-v2/monitorFormat'
+import type { MonitorCoverage, MonitorMatrixBucket, MonitorMatrixRow } from '@/api/channelMonitorV2'
+import { formatMonitorMs } from '@/features/channel-monitor-v2/monitorFormat'
 
 export type OrangeTimelineSlot = {
   start: string
@@ -9,15 +9,14 @@ export type OrangeTimelineSlot = {
   healthClass: string
 }
 
-const WINDOW = 90 * 60 * 1000
+const step = 300_000
+const WINDOW = 18 * step
 
 export function buildOrangeTimeline(row: MonitorMatrixRow, coverage: MonitorCoverage): OrangeTimelineSlot[] {
-  const step = Math.max(60, coverage.bucket_seconds || 300) * 1000
   const requestedEnd = Date.parse(coverage.requested_end || '')
-  const fallbackEnd = Math.floor(Date.now() / step) * step + step
-  const end = Number.isFinite(requestedEnd) ? requestedEnd : fallbackEnd
-  const count = Math.max(1, Math.round(WINDOW / step))
-  const starts = Array.from({ length: count }, (_, index) => end - WINDOW + index * step)
+  const end = Number.isFinite(requestedEnd) ? requestedEnd : Date.parse(coverage.requested_start) + WINDOW
+  if (!Number.isFinite(end)) return []
+  const starts = Array.from({ length: 18 }, (_, index) => end - WINDOW + index * step)
   const buckets = new Map((row.buckets || []).map((bucket) => [Math.floor(Date.parse(bucket.bucket_start) / step) * step, bucket]))
   const coveredFrom = Date.parse(coverage.coverage_start)
   const dataThrough = Date.parse(coverage.data_through)
@@ -28,40 +27,40 @@ export function buildOrangeTimeline(row: MonitorMatrixRow, coverage: MonitorCove
     const covered = Number.isFinite(coveredFrom) && Number.isFinite(dataThrough) &&
       timestamp >= coveredFrom && timestamp + step <= dataThrough
     if (bucket) {
-      return { start, end: new Date(timestamp + step).toISOString(), bucket, state: 'data', healthClass: healthScoreClass(bucket.health, 'overall', bucket.metrics.request_count) }
+      return { start, end: new Date(timestamp + step).toISOString(), bucket, state: 'data', healthClass: 'health-' + bucket.health.overall }
     }
     return {
       start,
       end: new Date(timestamp + step).toISOString(),
       state: covered ? 'no-traffic' : 'coverage',
-      healthClass: 'health-unknown',
+      healthClass: covered ? 'health-idle' : 'health-pending',
     }
   })
 }
 
-export function orangeHealthLabel(health: MonitorHealth, hasSamples: boolean, t: (key: string) => string): string {
-  if (!hasSamples) return t('orangeChannelCards.sampleInsufficient')
-  switch (health.overall) {
-    case 'healthy': return t('orangeChannelCards.healthy')
-    case 'warning': return t('orangeChannelCards.warning')
-    case 'critical': return t('orangeChannelCards.critical')
-    default: return t('orangeChannelCards.unknown')
+type MetricSource = Pick<MonitorMatrixRow, 'metrics' | 'health'> & Partial<Pick<MonitorMatrixRow, 'buckets'>>
+
+// V2 seeds empty group/model rows. A returned bucket is itself a traffic signal,
+// even when the user's counts are redacted or the health threshold is not met.
+export function orangeHasSamples(row: MetricSource): boolean {
+  return !('buckets' in row) || Boolean(row.buckets?.length)
+}
+
+export function rowStatus(row: MonitorMatrixRow, coverage: MonitorCoverage) {
+  if (orangeHasSamples(row)) return row.health.overall
+  return coverage.coverage_complete || (Date.parse(coverage.data_through) >= Date.parse(coverage.requested_start) + WINDOW - step && Date.parse(coverage.coverage_start) <= Date.parse(coverage.requested_start))
+    ? 'noTraffic' : 'coverage'
+}
+
+const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 })
+export function metricsFor(row: MetricSource) {
+  const { error_rate, cache_rate, ttft } = row.metrics
+  const present = orangeHasSamples(row)
+  const avg = ttft?.avg_ms
+  return {
+    success: present && Number.isFinite(error_rate) ? percent.format(1 - error_rate) : '—',
+    cache: present && Number.isFinite(cache_rate) ? percent.format(cache_rate) : '—',
+    ttft: present && avg != null && Number.isFinite(avg)
+      ? (avg >= 1000 ? (avg / 1000).toFixed(2) + 's' : formatMonitorMs(avg)) : '—',
   }
-}
-
-export function orangeSuccessRate(_health: MonitorHealth, errorRate: number, hasSamples: boolean): string {
-  return hasSamples ? formatMonitorPercent(1 - errorRate) : '-'
-}
-
-export function orangeAverageTtft(health: MonitorHealth, averageMs: number | null, hasSamples: boolean): string {
-  return hasSamples && averageMs != null && health.ttft !== 'unknown' ? formatMonitorMs(averageMs) : '-'
-}
-
-export function orangeCacheRate(health: MonitorHealth, rate: number, hasSamples: boolean): string {
-  return hasSamples && health.cache !== 'unknown' ? formatMonitorPercent(rate) : '-'
-}
-
-export function orangeHasSamples(row: Pick<MonitorMatrixRow, 'metrics' | 'health'>, admin: boolean): boolean {
-  if (admin) return row.metrics.request_count > 0
-  return row.health.overall !== 'unknown' || row.health.score != null
 }

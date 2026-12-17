@@ -1,6 +1,10 @@
+import { mount } from '@vue/test-utils'
+import { createI18n } from 'vue-i18n'
+import zh from '@/i18n/locales/zh/orangeChannelCards'
+import OrangeChannelGroupCard from '../OrangeChannelGroupCard.vue'
 import { describe, expect, it } from 'vitest'
 import type { MonitorCoverage, MonitorMatrixRow } from '@/api/channelMonitorV2'
-import { buildOrangeTimeline, orangeHasSamples } from '../orangeChannelCardsFormat'
+import { buildOrangeTimeline, orangeHasSamples, rowStatus } from '../orangeChannelCardsFormat'
 
 const coverage: MonitorCoverage = {
   requested_start: '2026-12-17T08:00:00.000Z',
@@ -30,14 +34,47 @@ describe('Orange channel status cards', () => {
     expect(slots[0].start).toBe(coverage.requested_start)
     expect(slots[17].end).toBe(coverage.requested_end)
     expect(slots[3].state).toBe('no-traffic')
-    expect(slots[3].healthClass).toBe('health-unknown')
+    expect(slots[3].healthClass).toBe('health-idle')
     expect(slots[4].state).toBe('data')
     expect(slots[17].state).toBe('coverage')
   })
 
   it('does not infer sample availability for users from redacted request counts', () => {
     const redacted = row()
-    expect(orangeHasSamples(redacted, false)).toBe(false)
-    expect(orangeHasSamples(redacted, true)).toBe(false)
+    expect(orangeHasSamples(redacted)).toBe(false)
+    redacted.buckets.push({ bucket_start: coverage.requested_start, metrics: redacted.metrics, health: redacted.health })
+    expect(orangeHasSamples(redacted)).toBe(true)
+    expect(buildOrangeTimeline(redacted, { ...coverage, requested_end: undefined })[0].healthClass).toBe('health-unknown')
+  })
+  it('distinguishes a seeded empty row from an incomplete window', () => {
+    expect(rowStatus(row(), coverage)).toBe('coverage')
+    expect(rowStatus(row(), { ...coverage, coverage_complete: true })).toBe('noTraffic')
+  })
+
+  it.each([false, true])('shows actual metrics below the scoring threshold and protects counts (admin=%s)', async admin => {
+    const group = row()
+    Object.assign(group.metrics, { request_count: 12345, error_rate: 0.0018, cache_rate: 0.9246 })
+    Object.assign(group.metrics.ttft, { avg_ms: 2340, p50_ms: 999 })
+    group.buckets.push({ bucket_start: coverage.requested_start, metrics: group.metrics, health: group.health })
+    const card = mount(OrangeChannelGroupCard, {
+      props: { admin, row: group, coverage, multiplier: 0.15 },
+      global: { plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh } })] },
+    })
+    expect(card.text()).toContain('0.15×')
+    expect(card.text()).toContain('99.82%')
+    expect(card.text()).toContain('92.46%')
+    expect(card.text()).toContain('2.34s')
+    expect(card.text()).toContain('样本不足')
+    expect(card.text()).not.toContain('18 格')
+    const buttons = card.findAll('.timeline-slot')
+    expect(buttons).toHaveLength(18)
+    await buttons[0].trigger('focus')
+    expect(card.get('[aria-live]').text()).toContain('99.82%')
+    expect(card.html().includes('12345')).toBe(admin)
+    await buttons[3].trigger('click')
+    expect(card.get('[aria-live]').text()).toContain('无调用')
+    await buttons[17].trigger('mouseenter')
+    expect(card.get('[aria-live]').text()).toContain('统计覆盖中')
+    card.unmount()
   })
 })
