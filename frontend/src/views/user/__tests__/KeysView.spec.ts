@@ -59,6 +59,7 @@ const messages: Record<string, string> = {
 }
 
 vi.mock('@/api', () => ({
+  apiClient: { get: vi.fn().mockResolvedValue({ data: { mode: 'none', members: [] } }) }, // Orange 特有：普通密钥详情无候选。
   keysAPI: {
     list: listKeys,
     create: vi.fn(),

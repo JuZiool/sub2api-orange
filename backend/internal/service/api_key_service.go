@@ -224,6 +224,8 @@ type APIKeyAuthCacheInvalidator interface {
 
 // CreateAPIKeyRequest 创建API Key请求
 type CreateAPIKeyRequest struct {
+	OrangeChain *OrangeKeyGroupWrite // Orange 特有：未传时保持原有单密钥写入。
+
 	Name        string   `json:"name"`
 	GroupID     *int64   `json:"group_id"`
 	CustomKey   *string  `json:"custom_key"`   // 可选的自定义key
@@ -242,6 +244,8 @@ type CreateAPIKeyRequest struct {
 
 // UpdateAPIKeyRequest 更新API Key请求
 type UpdateAPIKeyRequest struct {
+	OrangeChain *OrangeKeyGroupWrite // Orange 特有：未传时保持原有单密钥写入。
+
 	Name        *string   `json:"name"`
 	GroupID     *int64    `json:"group_id"`
 	Status      *string   `json:"status"`
@@ -604,7 +608,7 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		apiKey.ExpiresAt = &expiresAt
 	}
 
-	if err := s.apiKeyRepo.Create(ctx, apiKey); err != nil {
+	if err := s.orangeWriteKey(ctx, apiKey, nil, req.OrangeChain); err != nil {
 		// 并发创建可能在校验之后抢到同一个 Key（唯一约束冲突），
 		// 对外仍返回同一个通用错误，避免泄露存在性。
 		if isCustomKey && errors.Is(err, ErrAPIKeyExists) {
@@ -953,7 +957,7 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 		fields.Status = true
 	}
 
-	if err := s.apiKeyRepo.Update(ctx, apiKey, fields); err != nil {
+	if err := s.orangeWriteKey(ctx, apiKey, &fields, req.OrangeChain); err != nil {
 		return nil, fmt.Errorf("update api key: %w", err)
 	}
 

@@ -120,6 +120,8 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(parsed.Stream, false)))
 
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, routingModel)
+	var requestCtx context.Context
+	h.orangeBindGroupRoute(c, orangeOpenAIGroupRoute{requestCtx: &requestCtx, model: routingModel, endpoint: service.CompositeRouteEndpointImages, mapping: &channelMapping, routeModel: &routingModel, images: parsed, image: true}) // Orange 特有：切组重算渠道，无链不挂载。
 
 	if h.errorPassthroughService != nil {
 		service.BindErrorPassthroughService(c, h.errorPassthroughService)
@@ -161,7 +163,7 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 	defer inflightDone()
 
 	sessionHash := h.gatewayService.GenerateExplicitSessionHash(c, body)
-	requestCtx := service.WithOpenAIImageSizeRouting(service.WithOpenAIImagesEndpoint(service.WithOpenAIImageGenerationIntent(c.Request.Context())), parsed.Size)
+	requestCtx = service.WithOpenAIImageSizeRouting(service.WithOpenAIImagesEndpoint(service.WithOpenAIImageGenerationIntent(c.Request.Context())), parsed.Size)
 
 	maxAccountSwitches := h.maxAccountSwitches
 	switchCount := 0
@@ -173,6 +175,7 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 	jsonKeepaliveStarted := false
 	defer func() { stopJSONKeepalive() }()
 	var oauth429FailoverState service.OpenAIOAuth429FailoverState
+	orangeFailover := newOrangeGroupChainFailoverState(&orangeOpenAIFailoverReset{SwitchCount: &switchCount, ProfitVetoCount: &profitVetoCount, FailedAccountIDs: &failedAccountIDs, SameAccountRetry: &sameAccountRetryCount, LastFailoverErr: &lastFailoverErr, OAuth429State: &oauth429FailoverState}) // Orange 特有：耗尽后按上游错误判定，普通密钥不切组。
 
 	for {
 		reqLog.Debug("openai.images.account_selecting", zap.Int("excluded_account_count", len(failedAccountIDs)))
@@ -211,6 +214,9 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 				return
 			}
 			if lastFailoverErr != nil {
+				if orangeFailover.switchOpenAIFailover(c, lastFailoverErr, &apiKey) {
+					continue
+				}
 				h.handleFailoverExhausted(c, lastFailoverErr, streamStarted)
 			} else {
 				h.handleFailoverExhaustedSimple(c, 502, streamStarted)
@@ -359,6 +365,9 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 					failedAccountIDs[account.ID] = struct{}{}
 					lastFailoverErr = failoverErr
 					if switchCount >= maxAccountSwitches {
+						if orangeFailover.switchOpenAIFailover(c, failoverErr, &apiKey) {
+							continue
+						}
 						h.handleFailoverExhausted(c, failoverErr, streamStarted)
 						return
 					}

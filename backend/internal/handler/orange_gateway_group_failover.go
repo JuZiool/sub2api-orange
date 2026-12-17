@@ -122,9 +122,6 @@ func (s *orangeGroupChainFailoverState) switchGatewayFailoverState(h *GatewayHan
 	if refresh {
 		h.orangeRefreshChainGroupRequestContext(c, next)
 	}
-	if !s.refreshGatewayRoute(h, c, next) {
-		return false
-	}
 	limit := h.maxAccountSwitches
 	if isGemini {
 		limit = h.maxAccountSwitchesGemini
@@ -142,10 +139,18 @@ func orangeNextGroupFailoverState(previous *FailoverState, limit int, hasBoundSe
 	return next
 }
 
-func (s *orangeGroupChainFailoverState) bindGatewayRouteRefresh(refresh *orangeGatewayRouteRefresh) {
-	if s != nil {
-		s.routeRefresh = refresh
-	}
+// 选号无号和上游故障均在进入下一组时刷新一次，避免切回上一组的渠道。
+func (s *orangeGroupChainFailoverState) bindGatewayRouteRefresh(h *GatewayHandler, c *gin.Context, route *orangeGatewayRouteRefresh) {
+	s.routeRefresh = route
+	public := clientRequestedModel(c, *route.reqModel)
+	service.OrangeBindGroupRoute(c.Request.Context(), public, false, func(ctx context.Context, key *service.APIKey) (context.Context, string, error) {
+		ctx = service.WithHeaderOverrideRequestScope(ctx, key.UserID, key.ID, key.GroupID)
+		c.Request = c.Request.WithContext(ctx)
+		if !s.refreshGatewayRoute(h, c, key) {
+			return ctx, "", service.ErrNoAvailableAccounts
+		}
+		return c.Request.Context(), *route.schedReqModel, nil
+	})
 }
 
 func (s *orangeGroupChainFailoverState) refreshGatewayRoute(h *GatewayHandler, c *gin.Context, apiKey *service.APIKey) bool {
@@ -171,6 +176,12 @@ func (s *orangeGroupChainFailoverState) refreshGatewayRoute(h *GatewayHandler, c
 		model = decision.UpstreamModel
 	}
 	mapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(nextCtx, apiKey.GroupID, model)
+	if route.endpoint == service.CompositeRouteEndpointMessages && !apiKey.Group.AllowMessagesDispatch && decision.TargetPlatform == service.PlatformOpenAI {
+		return false
+	}
+	if service.GeminiImageGenerationDenied(apiKey.Group, nil, model, mapping.MappedModel) {
+		return false
+	}
 	*route.schedAPIKey = apiKey
 	*route.schedChannelMapping = mapping
 	*route.reqModel = model

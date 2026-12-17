@@ -158,6 +158,11 @@ func classifyNoAccountErrorFromGin(
 	if c != nil && c.Request != nil {
 		ctx = c.Request.Context()
 	}
+	// Orange 特有：保留切组被拒的原因，无链沿用原诊断。
+	if cls, denied := orangeClassifyGroupAdmission(ctx); denied {
+		cls.applyRetryAfter(c)
+		return cls
+	}
 	classification := classifyNoAccountError(ctx, diag, apiKey, routingModel, displayModel, platform)
 	classification.applyRetryAfter(c)
 	if classification.ModelNotFound {

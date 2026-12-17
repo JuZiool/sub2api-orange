@@ -634,6 +634,8 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	forwardBody := openAIModelMappedBody(body, channelMapping.Mapped, channelMapping.MappedModel, h.gatewayService.ReplaceModelInBody)
 	seedOpenAIForwardImageIntentHint(c, channelMapping.Mapped, imageIntent)
 	forwardModel := openAIChannelForwardModel(channelMapping, reqModel)
+	var selectionCtx context.Context
+	h.orangeBindGroupRoute(c, orangeOpenAIGroupRoute{requestCtx: &selectionCtx, model: reqModel, endpoint: service.CompositeRouteEndpointResponses, mapping: &channelMapping, forwardModel: &forwardModel, body: body, forwardBody: &forwardBody, image: imageIntent, compact: legacyCompact}) // Orange 特有：切组重算渠道，无链不挂载。
 	c.Request = c.Request.WithContext(service.WithOpenAIForwardModel(
 		c.Request.Context(),
 		forwardModel,
@@ -743,7 +745,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	// 原请求 ctx 的候选池 immutable，不把选中账号写回。非池请求恒不生效。
 	poolDenials := newCompositePoolPlatformDenials()
 	var lastPolicyFailure compositePoolAttemptPolicyFailure
-	selectionCtx := c.Request.Context()
+	selectionCtx = c.Request.Context()
 	var (
 		requestPayloadHashComputed bool
 		requestPayloadHashValue    string
@@ -1467,6 +1469,9 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 	// paths do: the forwarded body carries that model, so account model filters
 	// must judge it rather than the client's alias.
 	routingModel := service.NormalizeOpenAICompatRequestedModel(openAIChannelForwardModel(channelMappingMsg, reqModel))
+	effectiveMappedModel := preferredMappedModel
+	var selectionCtx context.Context
+	h.orangeBindGroupRoute(c, orangeOpenAIGroupRoute{requestCtx: &selectionCtx, model: reqModel, endpoint: service.CompositeRouteEndpointMessages, mapping: &channelMappingMsg, forwardModel: &routingModel, dispatchModel: &effectiveMappedModel}) // Orange 特有：无链沿用初始映射。
 
 	// 绑定错误透传服务，允许 service 层在非 failover 错误场景复用规则。
 	if h.errorPassthroughService != nil {
@@ -1523,7 +1528,6 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 	sameAccountRetryCount := make(map[int64]int)
 	var lastFailoverErr *service.UpstreamFailoverError
 	var oauth429FailoverState service.OpenAIOAuth429FailoverState
-	effectiveMappedModel := preferredMappedModel
 
 	// Orange 特有：切组请求级状态 + 换号计数快照；无链时不触发，行为与上游完全一致。
 	orangeFailover := newOrangeGroupChainFailoverState(&orangeOpenAIFailoverReset{SwitchCount: &switchCount, ProfitVetoCount: &profitVetoCount, FailedAccountIDs: &failedAccountIDs, SameAccountRetry: &sameAccountRetryCount, LastFailoverErr: &lastFailoverErr, OAuth429State: &oauth429FailoverState})
@@ -1537,7 +1541,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 	// 原请求 ctx 的候选池 immutable，不把选中账号写回。非池请求恒不生效。
 	poolDenials := newCompositePoolPlatformDenials()
 	var lastPolicyFailure compositePoolAttemptPolicyFailure
-	selectionCtx := c.Request.Context()
+	selectionCtx = c.Request.Context()
 
 	for {
 		if failoverClientGone(c) {
@@ -3200,6 +3204,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		channelMappingWS = service.ChannelMappingResult{MappedModel: wsRouteModel}
 	}
 	wsForwardModel := openAIChannelForwardModel(channelMappingWS, wsRouteModel)
+	h.orangeBindGroupRoute(c, orangeOpenAIGroupRoute{model: reqModel, endpoint: service.CompositeRouteEndpointResponses, mapping: &channelMappingWS, forwardModel: &wsForwardModel, routeModel: &wsRouteModel, requestCtx: &ctx, image: imageIntent}) // Orange 特有：切组重算渠道，无链不挂载。
 
 	var currentUserRelease func()
 	var currentAccountRelease func()
@@ -3637,8 +3642,8 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				// 防止候选集非空时掩盖被轮换掉的禁用模型。
 				frameModelCandidates := requestmodel.FromBodyCandidates("", "application/json", payload)
 				candidates := append([]string{model}, frameModelCandidates...)
-				// Orange 特有：聚合/兜底密钥按分组链判定白名单（链上任一分组允许即放行）。
-				if blocked := orangeBlockedModelAllowlistCandidate(apiKey, candidates); blocked != "" {
+				// Orange 特有：连接已绑定账号，后续帧只能使用当前组允许的模型。
+				if blocked := blockedModelAllowlistCandidate(apiKey.Group, candidates); blocked != "" {
 					service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
 					middleware2.MarkIngressRejected(c, middleware2.IngressRejectModelNotAllowed)
 					return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, fmt.Sprintf("Model %q is not available for this group", blocked), nil)

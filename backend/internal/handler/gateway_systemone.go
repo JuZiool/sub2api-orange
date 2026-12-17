@@ -85,6 +85,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 	pricingCtx, pricingAt := service.WithGatewayTokenRequestPricing(c.Request.Context())
 	c.Request = c.Request.WithContext(pricingCtx)
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, model)
+	h.orangeBindGroupMapping(c, model, &channelMapping, nil, nil) // Orange 特有：切组重算渠道，无链不挂载。
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
 
 	streamStarted := false

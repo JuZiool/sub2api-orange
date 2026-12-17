@@ -1,42 +1,22 @@
-/**
- * Orange 特有：密钥分组链接口与 keysAPI 包装。
- *
- * 端点（后端 Orange 自建表 orange_api_key_group_chain，对上游表只读）：
- * - GET /keys/:id/group-chain  读取密钥的分组优先级链
- * - PUT /keys/:id/group-chain  保存链（group_ids[0] 成为新主分组，[] = 清除链）
- *
- * 上游 KeysView 里 `keysAPI` 改为引用本文件的包装对象：在官方 create / update 成功后，
- * 若本次提交已由 `prepareKeyGroupChainSubmit` 暂存了分组链，则补写一次链。
- * 未启用分组链（未暂存）时包装对象与原 keysAPI 行为完全一致。
- */
+// Orange 特有：创建、编辑密钥和链共用请求，列表独立改组使用原有链事务。
 import { apiClient, keysAPI as upstreamKeysAPI } from '@/api'
-import { useAppStore } from '@/stores/app'
-import type { UpdateApiKeyRequest } from '@/types'
-import type {
-  ApiKeyGroupChain,
-  KeyGroupChainIntent,
-  TranslateKey
-} from './types'
+import type { ApiKeyGroupChain, KeyGroupChainIntent, OrangeKeyGroupWrite } from './types'
 
-/** 待随 create / update 一起落库的分组链（由 prepareKeyGroupChainSubmit 暂存）。 */
-export interface StagedKeyGroupChain {
+interface StagedKeyGroupChain {
   kind: 'create' | 'edit'
   keyId: number | null
-  groupIds: number[]
-  mode: KeyGroupChainIntent
-  t: TranslateKey
+  chain?: OrangeKeyGroupWrite
+  preserveGroups?: boolean
 }
 
-let stagedKeyGroupChain: StagedKeyGroupChain | null = null
+let staged: StagedKeyGroupChain | null = null
 
-/** Orange 特有：暂存本次提交要写入的分组链（提交成功后由包装的 keysAPI 消费一次）。 */
-export function stageKeyGroupChain(staged: StagedKeyGroupChain): void {
-  stagedKeyGroupChain = staged
+export function stageKeyGroupChain(value: StagedKeyGroupChain): void {
+  staged = value
 }
 
-/** Orange 特有：丢弃暂存的分组链（弹窗关闭 / 表单重置时调用）。 */
 export function clearStagedKeyGroupChain(): void {
-  stagedKeyGroupChain = null
+  staged = null
 }
 
 /** Orange 特有：读取密钥的分组优先级链。 */
@@ -58,41 +38,24 @@ export async function setKeyGroupChain(
   return data
 }
 
-/** 写入暂存链：失败只提示，不回滚已经保存成功的密钥字段（与历史行为一致）。 */
-async function flushStagedKeyGroupChain(keyId: number): Promise<void> {
-  if (!stagedKeyGroupChain) return
-  const { groupIds, mode, t } = stagedKeyGroupChain
-  stagedKeyGroupChain = null
-  try {
-    await setKeyGroupChain(keyId, groupIds, mode)
-  } catch (error: any) {
-    useAppStore().showError(error?.response?.data?.detail || t('keys.groupChain.saveFailed'))
-  }
-}
-
-/**
- * 上游 keysAPI 的包装：其余方法原样透传，只覆盖 create / update 以补写分组链。
- * 无暂存链（未使用分组链配置）时，两个方法的请求与返回值与上游完全一致。
- */
+// 先取走本次提交的数据，再发起异步请求。保存失败由原表单统一处理并保持打开。
 export const keysAPI: typeof upstreamKeysAPI = {
   ...upstreamKeysAPI,
-  create: async (...args: Parameters<typeof upstreamKeysAPI.create>) => {
-    const created = await upstreamKeysAPI.create(...args)
-    if (stagedKeyGroupChain?.kind === 'create') {
-      await flushStagedKeyGroupChain(created.id)
+  create: (...args) => {
+    if (staged?.kind === 'create') {
+      if (staged.chain) args[8] = staged.chain
+      staged = null
     }
-    return created
+    return upstreamKeysAPI.create(...args)
   },
-  update: async (id: number, updates: UpdateApiKeyRequest) => {
-    const updated = await upstreamKeysAPI.update(id, updates)
-    if (
-      stagedKeyGroupChain?.kind === 'edit' &&
-      stagedKeyGroupChain.keyId === id &&
-      updates &&
-      'group_id' in updates
-    ) {
-      await flushStagedKeyGroupChain(id)
+  update: (id, updates) => {
+    if (staged?.kind !== 'edit' || staged.keyId !== id || !('group_id' in updates)) {
+      return upstreamKeysAPI.update(id, updates)
     }
-    return updated
+    const { chain, preserveGroups } = staged
+    staged = null
+    const payload = { ...updates, ...(chain ? { orange_group_chain: chain } : {}) }
+    if (preserveGroups) delete payload.group_id
+    return upstreamKeysAPI.update(id, payload)
   }
 }

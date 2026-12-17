@@ -405,7 +405,8 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 
 	// 解析渠道级模型映射
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, modelName)
-	reqModel := modelName // 保存映射前的原始模型名
+	reqModel := modelName                                                    // 保存映射前的原始模型名
+	h.orangeBindGroupMapping(c, reqModel, &channelMapping, &modelName, body) // Orange 特有：切组重算渠道，无链不挂载。
 	if action != "countTokens" && geminiImageGenerationRejected(c, apiKey, body, urlModel, reqModel, channelMapping.MappedModel) {
 		googleError(c, http.StatusBadRequest, service.ImageGenerationPermissionMessage())
 		return
@@ -578,7 +579,6 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		// 缓存只存在于绑定账号：排除分组内其余账号，失败不换号。
 		maxAccountSwitches = 0
 		sessionBoundAccountID = cachedContentBinding.AccountID
-		c.Request = c.Request.WithContext(service.WithGeminiCachedContentBound(c.Request.Context()))
 		cachedContentExclusions, err = h.gatewayService.GeminiExplicitCacheExclusions(c.Request.Context(), apiKey.GroupID, cachedContentBinding.AccountID)
 		if err != nil {
 			reqLog.Warn("gemini.cached_content.list_accounts_failed", zap.Error(err))
@@ -586,6 +586,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			return
 		}
 	}
+	orangeFailover := newOrangeGroupChainFailoverState(nil) // Orange 特有：无链或显式缓存绑定时不切组。
 	fs := NewFailoverState(maxAccountSwitches, hasBoundSession)
 	fs.SetBoundAccountID(sessionBoundAccountID)
 
@@ -646,6 +647,9 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				failoverClientGone(c)
 				return
 			default: // FailoverExhausted
+				if !c.Writer.Written() && orangeFailover.switchGatewayFailoverState(h, c, fs.LastFailoverErr, &apiKey, &fs, true, hasBoundSession, true) {
+					continue
+				}
 				h.handleGeminiFailoverExhausted(c, fs.LastFailoverErr)
 				return
 			}
@@ -796,6 +800,9 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 					if cachedContentBinding != nil {
 						h.handleGeminiCachedContentFailoverExhausted(c, fs.LastFailoverErr)
 						return
+					}
+					if !c.Writer.Written() && orangeFailover.switchGatewayFailoverState(h, c, fs.LastFailoverErr, &apiKey, &fs, true, hasBoundSession, true) {
+						continue
 					}
 					h.handleGeminiFailoverExhausted(c, fs.LastFailoverErr)
 					return

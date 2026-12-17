@@ -109,6 +109,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 
 	// 解析渠道级模型映射
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
+	h.orangeBindGroupMapping(c, reqModel, &channelMapping, nil, nil) // Orange 特有：切组重算渠道，无链不挂载。
 
 	// Claude Code only restriction: /v1/chat/completions is never a Claude Code
 	// endpoint. With a fallback group the request continues and account selection
@@ -222,7 +223,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	// Orange 特有：上游故障切组的请求级状态；无链时恒为空，行为与上游一致。
 	orangeFailover := newOrangeGroupChainFailoverState(nil)
 	// Orange 特有：跨组后重算当前端点路由；普通请求的上下文保持原样。
-	orangeFailover.bindGatewayRouteRefresh(&orangeGatewayRouteRefresh{schedAPIKey: &schedAPIKey, schedChannelMapping: &schedChannelMapping, reqModel: &reqModel, schedReqModel: &schedReqModel, body: &body, isPoolRequest: &isPoolRequest, poolDenials: &poolDenials, lastPolicyFailure: &lastPolicyFailure, poolPromptCacheKey: &poolPromptCacheKey, endpoint: service.CompositeRouteEndpointChatCompletions})
+	orangeFailover.bindGatewayRouteRefresh(h, c, &orangeGatewayRouteRefresh{schedAPIKey: &schedAPIKey, schedChannelMapping: &schedChannelMapping, reqModel: &reqModel, schedReqModel: &schedReqModel, body: &body, isPoolRequest: &isPoolRequest, poolDenials: &poolDenials, lastPolicyFailure: &lastPolicyFailure, poolPromptCacheKey: &poolPromptCacheKey, endpoint: service.CompositeRouteEndpointChatCompletions})
 
 	for {
 		if failoverClientGone(c) {

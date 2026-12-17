@@ -86,6 +86,7 @@ func (h *OpenAIGatewayHandler) Embeddings(c *gin.Context) {
 
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
 	forwardModel := openAIChannelForwardModel(channelMapping, reqModel)
+	h.orangeBindGroupRoute(c, orangeOpenAIGroupRoute{model: reqModel, endpoint: service.CompositeRouteEndpointEmbeddings, mapping: &channelMapping, forwardModel: &forwardModel}) // Orange 特有：切组重算渠道，无链不挂载。
 
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
 	service.SetOpsLatencyMs(c, service.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
@@ -124,6 +125,8 @@ func (h *OpenAIGatewayHandler) Embeddings(c *gin.Context) {
 	failedAccountIDs := make(map[int64]struct{})
 	var lastFailoverErr *service.UpstreamFailoverError
 	switchCount := 0
+	// Orange 特有：仅可重试的上游故障允许跨组，普通密钥不切组。
+	orangeFailover := newOrangeGroupChainFailoverState(&orangeOpenAIFailoverReset{SwitchCount: &switchCount, ProfitVetoCount: &profitVetoCount, FailedAccountIDs: &failedAccountIDs, LastFailoverErr: &lastFailoverErr})
 	maxAccountSwitches := h.maxAccountSwitches
 	if maxAccountSwitches <= 0 {
 		maxAccountSwitches = 3
@@ -166,6 +169,9 @@ func (h *OpenAIGatewayHandler) Embeddings(c *gin.Context) {
 				return
 			}
 			if lastFailoverErr != nil {
+				if orangeFailover.switchOpenAIFailover(c, lastFailoverErr, &apiKey) {
+					continue
+				}
 				h.handleFailoverExhausted(c, lastFailoverErr, false)
 			} else {
 				h.errorResponse(c, http.StatusBadGateway, "api_error", "Upstream request failed")
@@ -243,6 +249,9 @@ func (h *OpenAIGatewayHandler) Embeddings(c *gin.Context) {
 				failedAccountIDs[account.ID] = struct{}{}
 				lastFailoverErr = failoverErr
 				if switchCount >= maxAccountSwitches {
+					if orangeFailover.switchOpenAIFailover(c, failoverErr, &apiKey) {
+						continue
+					}
 					h.handleFailoverExhausted(c, failoverErr, false)
 					return
 				}

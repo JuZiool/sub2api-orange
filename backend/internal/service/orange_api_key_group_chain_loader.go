@@ -492,7 +492,7 @@ func (s *APIKeyService) OrangeBuildAPIKeyGroupChainView(ctx context.Context, api
 // OrangeSetAPIKeyGroupChain 设置某个 Key 的分组优先级链（groupIDs[0] 成为新的主分组）。
 //
 // groupIDs 为空表示清空链（保留当前主分组）并删除模式元数据；否则要求：全部可用、可绑定、
-// 同平台、同订阅类型、去重后不超过 8 组。写链首（api_keys.group_id）、写候选与写模式在同一事务内完成。
+// 同平台、同订阅类型、至多 8 个候选。写链首（api_keys.group_id）、写候选与写模式在同一事务内完成。
 //
 // mode 是展示模式（fallback / aggregate），空串表示按分组数量推断：<=2 个分组 → fallback，
 // >=3 个 → aggregate。模式只影响界面，路由（选号推进）对两者完全一致。
@@ -544,31 +544,14 @@ func (s *APIKeyService) OrangeSetAPIKeyGroupChain(ctx context.Context, userID, a
 	if err != nil {
 		return empty, err
 	}
-	groups := make([]*Group, 0, len(unique))
-	for _, groupID := range unique {
-		group, getErr := s.groupRepo.GetByID(ctx, groupID)
-		if getErr != nil || group == nil {
-			return empty, ErrGroupNotFound
-		}
-		if !group.IsActive() || !s.canUserBindGroup(ctx, owner, group) {
-			return empty, ErrOrangeGroupChainInvalid
-		}
-		groups = append(groups, group)
+	if _, err := s.orangeValidateChainMembers(ctx, owner, unique); err != nil {
+		return empty, err
 	}
-	head := groups[0]
-	for _, group := range groups[1:] {
-		// 链上不允许跨平台（网关在中间件阶段已按主分组平台分发）与跨订阅类型
-		// （会让后序分组的订阅限额校验被绕过），见方案文档 §5.6 与 D5/D6。
-		if group.Platform != head.Platform || group.SubscriptionType != head.SubscriptionType {
-			return empty, ErrOrangeGroupChainInvalid
-		}
+	headID, tail := unique[0], unique[1:]
+	if len(tail) == 0 {
+		resolvedMode = ""
 	}
-
-	tail := make([]int64, 0, len(groups)-1)
-	for _, group := range groups[1:] {
-		tail = append(tail, group.ID)
-	}
-	if err := repo.OrangeReplaceGroupChainAndPrimary(ctx, apiKeyID, head.ID, tail, resolvedMode); err != nil {
+	if err := repo.OrangeReplaceGroupChainAndPrimary(ctx, apiKeyID, headID, tail, resolvedMode); err != nil {
 		return empty, fmt.Errorf("replace orange key group chain: %w", err)
 	}
 	s.orangeInvalidateAfterChainWrite(ctx, apiKey)

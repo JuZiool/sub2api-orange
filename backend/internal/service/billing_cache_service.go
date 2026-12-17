@@ -759,7 +759,8 @@ func (s *BillingCacheService) CheckBillingEligibility(ctx context.Context, user 
 	isSubscriptionMode := group != nil && group.IsSubscriptionType() && subscription != nil
 
 	if isSubscriptionMode {
-		if err := s.checkSubscriptionEligibility(ctx, user.ID, group, subscription); err != nil {
+		// Orange 特有：订阅缓存额度耗尽时重新核验后续组，无链只检查当前组。
+		if err := s.orangeCheckRequestSubscription(ctx, user.ID, apiKey, group, subscription); err != nil {
 			return err
 		}
 	} else {
@@ -783,7 +784,8 @@ func (s *BillingCacheService) CheckBillingEligibility(ctx context.Context, user 
 	}
 
 	// RPM 限流：级联回落（Override → Group → User），放在最后以避免为注定失败的请求增加计数。
-	if err := s.checkRPM(ctx, user, group); err != nil {
+	// Orange 特有：链路按实际命中组计 RPM，普通密钥仍走 checkRPM。
+	if err := s.orangeCheckRequestRPM(ctx, user, apiKey, group, subscription); err != nil {
 		return err
 	}
 

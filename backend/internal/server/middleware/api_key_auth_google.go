@@ -178,11 +178,7 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 
 		isSubscriptionType := apiKey.Group != nil && apiKey.Group.IsSubscriptionType()
 		if isSubscriptionType && subscriptionService != nil {
-			subscription, err := subscriptionService.GetActiveSubscription(
-				c.Request.Context(),
-				apiKey.User.ID,
-				apiKey.Group.ID,
-			)
+			subscription, err := service.OrangeActiveChainSubscription(c.Request.Context(), subscriptionService, apiKey.User.ID, apiKey.Group.ID, true) // Orange 特有：普通密钥仍查询当前订阅。
 			if err != nil {
 				abortWithGoogleError(c, 403, "No active subscription found for this group")
 				return
@@ -209,7 +205,7 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 				return
 			}
 
-			c.Set(string(ContextKeySubscription), subscription)
+			c.Set(string(ContextKeySubscription), service.OrangeRequestSubscription(c.Request.Context(), subscription)) // Orange 特有：无链保留原对象。
 		} else {
 			if apiKeyBalanceBelowAuthThreshold(apiKey.User.Balance, cfg) {
 				abortWithGoogleError(c, 403, "Insufficient account balance")

@@ -135,13 +135,9 @@ export default {
     fallbackGroupShortLabel: '兜底',
     selectFallbackGroup: '选择兜底',
     noFallbackGroup: '不设置兜底分组',
-    fallbackGroupHint: '仅当主分组没有可用账号时使用；每次请求始终先尝试主分组。计费、额度和并发仍归属主分组。',
-    fallbackGroupInvalid: '兜底分组必须与主分组不同且属于同一平台',
     // Orange 特有：聚合密钥（分组优先级链）
     aggregateModeLabel: '聚合密钥',
-    aggregateModeHint: '绑定多个分组并按顺序依次调用：某个分组没有可用账号时自动切换到下一个。设置为聚合密钥后，兜底分组不再生效。',
     aggregateGroupChainLabel: '分组优先级链',
-    aggregateGroupChainHint: '每次请求从优先级 1 开始依次向下尝试；所有分组必须属于同一平台。',
     aggregateAddGroup: '添加分组',
     aggregateRemoveGroup: '移除该分组',
     aggregateMoveUp: '上移',

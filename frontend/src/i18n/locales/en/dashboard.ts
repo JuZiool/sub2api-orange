@@ -135,13 +135,9 @@ export default {
     fallbackGroupShortLabel: 'Fallback',
     selectFallbackGroup: 'Set fallback',
     noFallbackGroup: 'No fallback group',
-    fallbackGroupHint: 'Used only when the primary group has no available accounts; every request always tries the primary group first. Billing, quota and concurrency stay attributed to the primary group.',
-    fallbackGroupInvalid: 'The fallback group must differ from the primary group and use the same platform',
     // Orange 特有：聚合密钥（分组优先级链）
     aggregateModeLabel: 'Aggregated key',
-    aggregateModeHint: 'Bind several groups and try them in order. When a group has no available account the request moves to the next one; the fallback group setting does not apply.',
     aggregateGroupChainLabel: 'Group priority chain',
-    aggregateGroupChainHint: 'Every request starts at priority 1 and moves down the list. All groups must use the same platform.',
     aggregateAddGroup: 'Add group',
     aggregateRemoveGroup: 'Remove this group',
     aggregateMoveUp: 'Move up',

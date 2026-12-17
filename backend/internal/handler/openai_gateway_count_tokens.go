@@ -72,6 +72,7 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 		return
 	}
 
+	service.OrangeBindGroupRoute(c.Request.Context(), reqModel, false, nil) // Orange 特有：先登记计数请求，普通密钥仍按原组预检。
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
 	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		reqLog.Info("openai_input_tokens.billing_eligibility_check_failed", zap.Error(err))
@@ -93,6 +94,7 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 		routingModel = channelMapping.MappedModel
 		forwardBody = h.gatewayService.ReplaceModelInBody(body, routingModel)
 	}
+	h.orangeBindGroupRoute(c, orangeOpenAIGroupRoute{model: reqModel, endpoint: service.CompositeRouteEndpointCountTokens, mapping: &channelMapping, forwardModel: &routingModel, body: body, forwardBody: &forwardBody}) // Orange 特有：切组重算渠道，无链不挂载。
 
 	// Token counting is not billed, so it must not be excluded by the profit gate.
 	c.Request = c.Request.WithContext(service.WithOpenAIProfitControlSuppressed(c.Request.Context()))
@@ -264,6 +266,7 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 		channelMapping = service.ChannelMappingResult{MappedModel: reqModel}
 	}
 	mappedBodyForMessages := newOpenAIModelMappedBodyCache(body, h.gatewayService.ReplaceModelInBody)
+	h.orangeBindGroupRoute(c, orangeOpenAIGroupRoute{model: reqModel, endpoint: service.CompositeRouteEndpointCountTokens, mapping: &channelMapping, forwardModel: &routingModel, dispatchModel: &preferredMappedModel}) // Orange 特有：切组重算渠道，无链不挂载。
 
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
 	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {

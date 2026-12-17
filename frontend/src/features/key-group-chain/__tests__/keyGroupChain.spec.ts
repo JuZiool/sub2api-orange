@@ -6,6 +6,7 @@ const {
   put,
   get,
   updateKey,
+  createKey,
   showError,
   showSuccess,
   showWarning
@@ -13,6 +14,7 @@ const {
   put: vi.fn(),
   get: vi.fn(),
   updateKey: vi.fn(),
+  createKey: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
   showWarning: vi.fn()
@@ -20,7 +22,7 @@ const {
 
 vi.mock('@/api', () => ({
   apiClient: { get, put },
-  keysAPI: { update: updateKey, create: vi.fn(), list: vi.fn() }
+  keysAPI: { update: updateKey, create: createKey, list: vi.fn() }
 }))
 
 vi.mock('@/stores/app', () => ({
@@ -41,6 +43,7 @@ import KeyGroupChainFormFields from '../KeyGroupChainFormFields.vue'
 import {
   keyGroupChainForm,
   hydrateKeyGroupChain,
+  initKeyGroupChainFormFromKey,
   prepareKeyGroupChainSubmit,
   resetKeyGroupChainForm,
   handleKeyGroupChainGroupChange
@@ -285,6 +288,28 @@ describe('form fields', () => {
     vi.clearAllMocks()
   })
 
+  it('resets the fallback or aggregate choices when changing the provider', async () => {
+    const formData = reactive({ group_id: 1 as number | null })
+    const wrapper = mount(KeyGroupChainFormFields, {
+      props: { formData, groupOptions, formGroupOptions: groupOptions,
+        showEdit: false, selectedKey: null, createProvider: 'anthropic' },
+      global: { stubs: { ...stubs, Select: true } }
+    })
+    keyGroupChainForm.fallbackGroupId = 2
+    formData.group_id = 2
+    await nextTick()
+    expect(keyGroupChainForm.fallbackGroupId).toBeNull()
+    keyGroupChainForm.fallbackGroupId = 1
+    formData.group_id = null
+    await wrapper.setProps({ createProvider: 'openai' })
+    expect(keyGroupChainForm.fallbackGroupId).toBeNull()
+    await wrapper.get('[data-test="aggregate-mode-toggle"]').trigger('click')
+    keyGroupChainForm.aggregateGroupIds = [1, 2]
+    await wrapper.setProps({ createProvider: 'anthropic' })
+    expect(keyGroupChainForm.aggregateGroupIds).toEqual([null, null])
+    wrapper.unmount()
+  })
+
   it('toggles aggregate mode and syncs primary group', async () => {
     const formData = reactive({ group_id: 1 as number | null })
     const wrapper = mount(KeyGroupChainFormFields, {
@@ -322,7 +347,7 @@ describe('submit preparation', () => {
     vi.clearAllMocks()
   })
 
-  it('stages an empty chain for plain keys and flushes on update', async () => {
+  it('does not write a chain for a plain key', async () => {
     const formData = { group_id: 1 as number | null }
     keyGroupChainForm.isEdit = true
     keyGroupChainForm.editKeyId = 1
@@ -331,7 +356,7 @@ describe('submit preparation', () => {
     put.mockResolvedValue({ data: {} })
     await keysAPI.update(1, { group_id: 1 })
     expect(updateKey).toHaveBeenCalledWith(1, { group_id: 1 })
-    expect(put).toHaveBeenCalledWith('/keys/1/group-chain', { group_ids: [], mode: 'fallback' })
+    expect(put).not.toHaveBeenCalled()
   })
 
   it('stages the fallback chain without any extra hint', async () => {
@@ -345,10 +370,10 @@ describe('submit preparation', () => {
     updateKey.mockResolvedValue({ id: 1 })
     put.mockResolvedValue({ data: {} })
     await keysAPI.update(1, { group_id: 1 })
-    expect(put).toHaveBeenCalledWith('/keys/1/group-chain', {
-      group_ids: [1, 2],
-      mode: 'fallback'
+    expect(updateKey).toHaveBeenCalledWith(1, {
+      group_id: 1, orange_group_chain: { group_ids: [1, 2], mode: 'fallback' }
     })
+    expect(put).not.toHaveBeenCalled()
   })
 
   it('rejects duplicate aggregate groups', () => {
@@ -373,8 +398,8 @@ describe('submit preparation', () => {
       (key) => key
     )
     expect(handled).toBe(true)
-    expect(updateKey).toHaveBeenCalledWith(1, { group_id: 3 })
-    expect(put).toHaveBeenCalledWith('/keys/1/group-chain', { group_ids: [], mode: 'fallback' })
+    expect(updateKey).not.toHaveBeenCalled()
+    expect(put).toHaveBeenCalledWith('/keys/1/group-chain', { group_ids: [3], mode: 'fallback' })
     expect(showSuccess).toHaveBeenCalledWith('keys.groupChangedFallbackClearedSuccess')
     expect(refresh).toHaveBeenCalled()
   })
@@ -432,5 +457,98 @@ describe('auto chain update', () => {
     expect(setPrimary).toHaveBeenCalledWith(2)
     expect(showWarning).not.toHaveBeenCalled()
     expect(showError).not.toHaveBeenCalled()
+  })
+})
+
+describe('Orange group chain form regressions', () => {
+  beforeEach(() => {
+    resetKeyGroupChainForm()
+    vi.clearAllMocks()
+  })
+
+  it('preserves an unavailable fallback when only the name changes', async () => {
+    initKeyGroupChainFormFromKey(row())
+    get.mockResolvedValueOnce({ data: { mode: 'fallback', members: [{ group_id: 1, priority: 1 }] } })
+    await hydrateKeyGroupChain(row(), () => true, vi.fn())
+    expect(prepareKeyGroupChainSubmit({ group_id: 1 }, groups, (key) => key)).toBe(true)
+    await keysAPI.update(1, { name: 'renamed', group_id: 1 })
+    expect(updateKey).toHaveBeenCalledWith(1, { name: 'renamed' })
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('ignores a late response after the user switches to aggregate', async () => {
+    get.mockResolvedValueOnce({ data: { mode: 'fallback', members: [] } })
+    const wrapper = mount(KeyGroupChainFormFields, {
+      props: { formData: { group_id: 1 }, groupOptions, formGroupOptions: groupOptions,
+        showEdit: true, selectedKey: row(), createProvider: 'anthropic' },
+      global: { stubs: { ...stubs, Select: true } }
+    })
+    await wrapper.get('[data-test="aggregate-mode-toggle"]').trigger('click')
+    await flushPromises()
+    expect(keyGroupChainForm.aggregateMode).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('creates aggregate keys in one request and keeps the priority order', async () => {
+    keyGroupChainForm.aggregateMode = true
+    keyGroupChainForm.aggregateGroupIds = [2, 1]
+    const formData = { group_id: 1 }
+    expect(prepareKeyGroupChainSubmit(formData, groups, (key) => key)).toBe(true)
+    await keysAPI.create('aggregate', formData.group_id)
+    expect(createKey).toHaveBeenCalledTimes(1)
+    expect(createKey.mock.calls[0][1]).toBe(2)
+    expect(createKey.mock.calls[0][8]).toEqual({ group_ids: [2, 1], mode: 'aggregate' })
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('does not apply a previous response after reopening the same key', async () => {
+    initKeyGroupChainFormFromKey(row())
+    get.mockResolvedValueOnce({ data: { mode: 'fallback', members: [] } })
+    const setPrimary = vi.fn()
+    const previous = hydrateKeyGroupChain(row(), () => true, setPrimary)
+    resetKeyGroupChainForm()
+    initKeyGroupChainFormFromKey(row())
+    await previous
+    expect(setPrimary).not.toHaveBeenCalled()
+    expect(keyGroupChainForm.fallbackGroupId).toBe(2)
+  })
+
+  it('prevents balance and subscription groups from being mixed in both modes', () => {
+    const mixed = [{ ...groups[0], subscription_type: 'standard' }, { ...groups[1], subscription_type: 'subscription' }] as Group[]
+    keyGroupChainForm.fallbackGroupId = 2
+    expect(prepareKeyGroupChainSubmit({ group_id: 1 }, mixed, (key) => key)).toBe(false)
+    keyGroupChainForm.aggregateMode = true
+    keyGroupChainForm.aggregateGroupIds = [1, 2]
+    expect(prepareKeyGroupChainSubmit({ group_id: 1 }, mixed, (key) => key)).toBe(false)
+  })
+
+  it('propagates atomic update errors and allows an explicit clear to be retried', async () => {
+    initKeyGroupChainFormFromKey(row())
+    keyGroupChainForm.fallbackGroupId = null
+    updateKey.mockRejectedValueOnce(new Error('denied'))
+    expect(prepareKeyGroupChainSubmit({ group_id: 1 }, groups, (key) => key)).toBe(true)
+    await expect(keysAPI.update(1, { group_id: 1 })).rejects.toThrow('denied')
+    expect(updateKey).toHaveBeenCalledWith(1, {
+      group_id: 1, orange_group_chain: { group_ids: [1], mode: 'fallback' }
+    })
+    expect(put).not.toHaveBeenCalled()
+    expect(showSuccess).not.toHaveBeenCalled()
+    updateKey.mockResolvedValueOnce({ id: 1 })
+    expect(prepareKeyGroupChainSubmit({ group_id: 1 }, groups, (key) => key)).toBe(true)
+    await keysAPI.update(1, { group_id: 1 })
+    expect(updateKey).toHaveBeenCalledTimes(2)
+    expect(updateKey.mock.calls[1]).toEqual(updateKey.mock.calls[0])
+  })
+
+  it('does not change the primary separately or claim success when the list write fails', async () => {
+    put.mockRejectedValueOnce(new Error('failed'))
+    const refresh = vi.fn()
+    const mixed = [groups[0], { ...groups[1], subscription_type: 'subscription' }, { ...groups[0], id: 3, subscription_type: 'standard' }] as Group[]
+    await handleKeyGroupChainGroupChange(row(), 3, mixed, refresh, (key) => key)
+    expect(put).toHaveBeenCalledWith('/keys/1/group-chain', { group_ids: [3], mode: 'fallback' })
+    expect(updateKey).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledTimes(1)
+    expect(showSuccess).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
   })
 })

@@ -32,7 +32,7 @@ func (r *apiKeyRepository) OrangeReplaceGroupChain(ctx context.Context, apiKeyID
 	if apiKeyID <= 0 {
 		return service.ErrAPIKeyNotFound
 	}
-	return r.orangeRunInTx(ctx, func(exec sqlExecutor) error {
+	return r.orangeRunInTx(ctx, func(exec *dbent.Client) error {
 		if err := orangeLockKeyChain(ctx, exec, apiKeyID); err != nil {
 			return err
 		}
@@ -59,7 +59,7 @@ func (r *apiKeyRepository) OrangeReplaceGroupChainAndPrimary(ctx context.Context
 	if primaryGroupID <= 0 {
 		return service.ErrGroupNotFound
 	}
-	return r.orangeRunInTx(ctx, func(exec sqlExecutor) error {
+	return r.orangeRunInTx(ctx, func(exec *dbent.Client) error {
 		res, err := exec.ExecContext(ctx, `
 			UPDATE api_keys
 			SET group_id = $1, updated_at = NOW()
@@ -90,7 +90,7 @@ func (r *apiKeyRepository) OrangeSetGroupChainMode(ctx context.Context, apiKeyID
 	if mode != "" && mode != service.OrangeGroupChainModeFallback && mode != service.OrangeGroupChainModeAggregate {
 		return fmt.Errorf("orange api key group chain: invalid mode %q", mode)
 	}
-	return r.orangeRunInTx(ctx, func(exec sqlExecutor) error {
+	return r.orangeRunInTx(ctx, func(exec *dbent.Client) error {
 		if err := orangeLockKeyChain(ctx, exec, apiKeyID); err != nil {
 			return err
 		}
@@ -230,7 +230,7 @@ func orangeUpsertGroupChainMode(ctx context.Context, exec sqlExecutor, apiKeyID 
 }
 
 // orangeRunInTx 在事务内执行 fn；若 ctx 已携带事务则直接复用，避免 errTxStarted。
-func (r *apiKeyRepository) orangeRunInTx(ctx context.Context, fn func(exec sqlExecutor) error) error {
+func (r *apiKeyRepository) orangeRunInTx(ctx context.Context, fn func(exec *dbent.Client) error) error {
 	if tx := dbent.TxFromContext(ctx); tx != nil {
 		return fn(tx.Client())
 	}
@@ -243,4 +243,22 @@ func (r *apiKeyRepository) orangeRunInTx(ctx context.Context, fn func(exec sqlEx
 		return err
 	}
 	return tx.Commit()
+}
+
+// OrangeWriteKeyWithChain 复用原有密钥写入和字段掩码。事务客户端同时执行 Ent 与分组链 SQL。
+func (r *apiKeyRepository) OrangeWriteKeyWithChain(ctx context.Context, key *service.APIKey, fields *service.APIKeyUpdateFields, tail []int64, mode string) error {
+	return r.orangeRunInTx(ctx, func(exec *dbent.Client) error {
+		txRepo := newAPIKeyRepositoryWithSQL(exec, exec)
+		if fields == nil {
+			if err := txRepo.Create(ctx, key); err != nil {
+				return err
+			}
+		} else if err := txRepo.Update(ctx, key, *fields); err != nil {
+			return err
+		}
+		if err := orangeReplaceGroupChainRows(ctx, exec, key.ID, tail); err != nil {
+			return err
+		}
+		return orangeUpsertGroupChainMode(ctx, exec, key.ID, mode)
+	})
 }

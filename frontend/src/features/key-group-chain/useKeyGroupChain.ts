@@ -1,23 +1,6 @@
-/**
- * Orange 特有：密钥分组链（兜底分组 / 聚合密钥）的表单状态、校验与提交钩子。
- *
- * 调用关系（KeysView.vue 只保留接线）：
- * - KeyGroupChainFormFields 维护本文件的 `keyGroupChainForm` 状态；
- * - 提交前 KeyGroupChainFormFields 的父级调用 `prepareKeyGroupChainSubmit` 做校验并暂存链，
- *   暂存链由本 feature 包装过的 keysAPI 在 create / update 成功后补写；
- * - 主分组变更（列表分组列）调用 `handleKeyGroupChainGroupChange`，仅在“该 Key 带兜底链”时接管，
- *   其余情况返回 false 交回上游 changeGroup 原逻辑。
- *
- * 未配置分组链（aggregateMode=false 且 fallbackGroupId=null）时：校验通过、暂存空链，
- * 行为与上游一致（提交后仅清空可能残留的链，与历史实现一致）。
- *
- * 用户已无权限的链成员（分组从「公开」改为「专属」等）由后端负责：读取链详情接口时后端会剔除
- * 这些成员、必要时把第一个可用成员提升为主分组，并把结果写回数据库；列表接口返回的链同样已剔除。
- * 前端不做任何可用性判定，也不弹提示——静默按后端返回的链展示与保存。
- */
+// Orange 特有：分组链表单、可见配置快照与提交校验。
 import { reactive } from 'vue'
 import { useAppStore } from '@/stores/app'
-import { keysAPI as upstreamKeysAPI } from '@/api'
 import type { ApiKey, Group } from '@/types'
 import {
   fallbackGroupOf,
@@ -32,7 +15,6 @@ import {
 } from './api'
 import type {
   KeyGroupChainFormState,
-  KeyGroupChainIntent,
   KeyGroupChainKey,
   TranslateKey
 } from './types'
@@ -48,14 +30,19 @@ export const keyGroupChainForm = reactive<KeyGroupChainFormState>({
   editKeyId: null as number | null
 })
 
-/**
- * Orange 特有：重置表单状态（弹窗关闭 / 打开创建弹窗时调用）。
- *
- * 这里只清表单状态，不清“暂存链”：提交成功后暂存链由包装过的 keysAPI 消费；
- * 若用户提交后立刻关闭弹窗，请求仍会完成后补写链（与历史行为一致）。
- * 暂存链在写入成功/失败、下次 prepare 提交、或列表发起链写入时被覆盖/清空。
- */
+// 详情只包含当前可见成员。未编辑分组时省略整个配置，以免误删临时停用的成员。
+let generation = 0
+let baseline: string | null = null
+
+function signature(primary: number | null): string {
+  const { aggregateMode, aggregateGroupIds, fallbackGroupId } = keyGroupChainForm
+  return JSON.stringify([primary, aggregateMode, aggregateMode ? aggregateGroupIds : fallbackGroupId])
+}
+
 export function resetKeyGroupChainForm(): void {
+  generation++
+  baseline = null
+  clearStagedKeyGroupChain()
   keyGroupChainForm.fallbackGroupId = null
   keyGroupChainForm.aggregateMode = false
   keyGroupChainForm.aggregateGroupIds = []
@@ -68,6 +55,7 @@ export function resetKeyGroupChainForm(): void {
  * 列表响应里的链字段只用于首屏占位，权威数据由 hydrateKeyGroupChain 按接口回填。
  */
 export function initKeyGroupChainFormFromKey(key: ApiKey): void {
+  generation++
   const chainKey = key as KeyGroupChainKey
   const aggregate = isAggregatedKey(chainKey)
   keyGroupChainForm.isEdit = true
@@ -79,6 +67,7 @@ export function initKeyGroupChainFormFromKey(key: ApiKey): void {
       ? [key.group_id]
       : []
   keyGroupChainForm.fallbackGroupId = fallbackGroupOf(chainKey)?.group_id ?? null
+  baseline = signature(key.group_id)
 }
 
 /**
@@ -97,15 +86,18 @@ export async function hydrateKeyGroupChain(
   isStillEditing: () => boolean,
   setPrimaryGroupId: (groupId: number | null) => void
 ): Promise<void> {
+  const request = ++generation
+  const initial = signature(key.group_id)
   try {
     const chain = await getKeyGroupChain(key.id)
-    if (!isStillEditing()) return
+    if (request !== generation || !isStillEditing() || signature(key.group_id) !== initial) return
     const members = [...(chain.members ?? [])].sort((a, b) => a.priority - b.priority)
     const primaryId = members[0]?.group_id ?? key.group_id ?? null
     if (chain.mode === 'aggregate' && members.length > 1) {
       keyGroupChainForm.aggregateMode = true
       keyGroupChainForm.aggregateGroupIds = members.map((member) => member.group_id)
       keyGroupChainForm.fallbackGroupId = null
+      baseline = signature(primaryId)
       setPrimaryGroupId(primaryId)
       return
     }
@@ -116,6 +108,7 @@ export async function hydrateKeyGroupChain(
     keyGroupChainForm.aggregateMode = false
     keyGroupChainForm.fallbackGroupId = fallbackId
     keyGroupChainForm.aggregateGroupIds = primaryId === null ? [] : [primaryId]
+    baseline = signature(primaryId)
     setPrimaryGroupId(primaryId)
   } catch (error) {
     // 接口不可用时保留列表字段的回填结果，弹窗仍可正常使用
@@ -136,8 +129,14 @@ export function prepareKeyGroupChainSubmit(
 ): boolean {
   const appStore = useAppStore()
   const state = keyGroupChainForm
+  generation++
+  clearStagedKeyGroupChain()
+  if (state.isEdit && baseline === signature(formData.group_id)) {
+    stageKeyGroupChain({ kind: 'edit', keyId: state.editKeyId, preserveGroups: true })
+    return true
+  }
 
-  // 校验兜底分组：必须与主分组不同且同平台（聚合模式下不校验兜底）
+  // 兜底分组和聚合模式共用后端的平台、订阅类型约束。
   if (!state.aggregateMode && state.fallbackGroupId !== null) {
     const primary = groups.find((group) => group.id === formData.group_id)
     const fallback = groups.find((group) => group.id === state.fallbackGroupId)
@@ -145,9 +144,10 @@ export function prepareKeyGroupChainSubmit(
       !primary ||
       !fallback ||
       primary.id === fallback.id ||
-      primary.platform !== fallback.platform
+      primary.platform !== fallback.platform ||
+      primary.subscription_type !== fallback.subscription_type
     ) {
-      appStore.showError(t('keys.fallbackGroupInvalid'))
+      appStore.showError(t('orangeKeyGroupChain.fallbackGroupInvalid'))
       return false
     }
   }
@@ -164,41 +164,33 @@ export function prepareKeyGroupChainSubmit(
       appStore.showError(t('keys.aggregateGroupTooFew'))
       return false
     }
-    const platforms = new Set(
-      ids.map((id) => groups.find((group) => group.id === id)?.platform).filter(Boolean)
-    )
-    if (platforms.size > 1) {
+    const selected = ids.map((id) => groups.find((group) => group.id === id))
+    if (selected.some((group) => !group || group.platform !== selected[0]?.platform)) {
       appStore.showError(t('keys.aggregateGroupPlatformMismatch'))
+      return false
+    }
+    if (selected.some((group) => group?.subscription_type !== selected[0]?.subscription_type)) {
+      appStore.showError(t('keys.groupChain.invalidSubscriptionType'))
       return false
     }
     aggregateGroupIds = ids
   }
 
-  // 分组链：聚合密钥提交完整优先级链；普通密钥提交 [主分组, 兜底分组]，未设兜底则清链
-  const primaryGroupId = aggregateGroupIds ? aggregateGroupIds[0] : (formData.group_id as number)
-  // 链首即密钥主分组：确保上游 create / update 使用链首作为 group_id
   if (aggregateGroupIds) formData.group_id = aggregateGroupIds[0]
-  const groupIds: number[] =
-    aggregateGroupIds ??
-    (state.fallbackGroupId !== null ? [primaryGroupId, state.fallbackGroupId] : [])
-  const mode: KeyGroupChainIntent = aggregateGroupIds ? 'aggregate' : 'fallback'
-  stageKeyGroupChain({
-    kind: state.isEdit ? 'edit' : 'create',
-    keyId: state.editKeyId,
-    groupIds,
-    mode,
-    t
-  })
+  if (formData.group_id === null) return false
+  const ids = aggregateGroupIds ?? [formData.group_id]
+  if (!aggregateGroupIds && state.fallbackGroupId !== null) ids.push(state.fallbackGroupId)
+  if (ids.length > 1 || (state.isEdit && baseline !== null)) {
+    stageKeyGroupChain({
+      kind: state.isEdit ? 'edit' : 'create',
+      keyId: state.editKeyId,
+      chain: { group_ids: ids, mode: aggregateGroupIds ? 'aggregate' : 'fallback' }
+    })
+  }
   return true
 }
 
-/**
- * Orange 特有：列表“分组”列切换主分组时的钩子（在 KeysView.changeGroup 内最前面调用）。
- *
- * 仅当该 Key 带兜底链（group_chain_mode=fallback 且链长 2）时接管：更新主分组后同步链，
- * 与新主分组不兼容则清链，并按历史文案提示。其余情况返回 false，由上游 changeGroup 原逻辑处理，
- * 未配置兜底链时行为与上游完全一致。
- */
+/** 列表切主组和更新兜底在一次链事务内完成；无兜底仍走原有更新。 */
 export async function handleKeyGroupChainGroupChange(
   key: ApiKey,
   newGroupId: number | null,
@@ -214,30 +206,25 @@ export async function handleKeyGroupChainGroupChange(
 
   const primary = groups.find((group) => group.id === newGroupId)
   const fallback =
-    fallbackEntry.group || groups.find((group) => group.id === fallbackEntry.group_id)
-  const fallbackCleared =
-    !fallback ||
-    !primary ||
-    primary.id === fallback.id ||
-    primary.platform !== fallback.platform
-
-  try {
-    await upstreamKeysAPI.update(key.id, { group_id: newGroupId })
-  } catch (error) {
+    groups.find((group) => group.id === fallbackEntry.group_id) ?? fallbackEntry.group
+  if (!primary || newGroupId === null) {
     appStore.showError(t('keys.failedToChangeGroup'))
     return true
   }
-
-  // 兼容则保留兜底（链首随主分组变更），不兼容或主分组被清空则清链；
-  // 链写入失败只提示，主分组本身已经改成功。
+  const fallbackCleared =
+    !fallback ||
+    primary.id === fallback.id ||
+    primary.platform !== fallback.platform ||
+    primary.subscription_type !== fallback.subscription_type
   try {
     await setKeyGroupChain(
       key.id,
-      fallbackCleared || newGroupId === null ? [] : [newGroupId, fallbackEntry.group_id],
+      fallbackCleared ? [newGroupId] : [newGroupId, fallbackEntry.group_id],
       'fallback'
     )
   } catch (error: any) {
     appStore.showError(error?.response?.data?.detail || t('keys.groupChain.saveFailed'))
+    return true
   }
   appStore.showSuccess(
     t(fallbackCleared ? 'keys.groupChangedFallbackClearedSuccess' : 'keys.groupChangedSuccess')

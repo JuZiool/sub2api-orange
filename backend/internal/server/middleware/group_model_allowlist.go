@@ -31,7 +31,7 @@ import (
 func GroupModelAllowlist() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		apiKey, ok := GetAPIKeyFromContext(c)
-		if !ok || apiKey == nil || apiKey.Group == nil || !apiKey.Group.ModelAllowlistEnabled() {
+		if !ok || apiKey == nil || apiKey.Group == nil || (!apiKey.Group.ModelAllowlistEnabled() && !apiKey.HasGroupChain()) {
 			c.Next()
 			return
 		}
@@ -69,7 +69,8 @@ func GroupModelAllowlist() gin.HandlerFunc {
 			}
 		}
 
-		blocked := ""
+		// Orange 特有：同一组须支持所有候选模型，无链时保留原白名单校验。
+		blocked, models := service.OrangeChainModelAdmission(c.Request.Context(), models)
 		for _, candidate := range models {
 			if allowlist.Allows(candidate) {
 				continue

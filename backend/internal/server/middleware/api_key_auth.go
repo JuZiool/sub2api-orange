@@ -210,11 +210,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 
 		// 倍率自省不需要订阅数据；/v1/usage 仍保留原有订阅读取行为。
 		if isSubscriptionType && subscriptionService != nil && !billingInfoRequest {
-			sub, subErr := subscriptionService.GetActiveSubscription(
-				c.Request.Context(),
-				apiKey.User.ID,
-				apiKey.Group.ID,
-			)
+			sub, subErr := service.OrangeActiveChainSubscription(c.Request.Context(), subscriptionService, apiKey.User.ID, apiKey.Group.ID, !skipBilling) // Orange 特有：普通密钥仍查询当前订阅。
 			if subErr != nil {
 				if !skipBilling {
 					AbortWithError(c, 403, "SUBSCRIPTION_NOT_FOUND", "No active subscription found for this group")
@@ -285,7 +281,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 		// ── 7. 设置上下文 → Next ─────────────────────────────────────
 
 		if subscription != nil {
-			c.Set(string(ContextKeySubscription), subscription)
+			c.Set(string(ContextKeySubscription), service.OrangeRequestSubscription(c.Request.Context(), subscription)) // Orange 特有：无链保留原对象。
 		}
 		c.Set(string(ContextKeyAPIKey), apiKey)
 		c.Set(string(ContextKeyUser), AuthSubject{

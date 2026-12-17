@@ -6,7 +6,7 @@
         {{ t('keys.aggregateModeLabel') }}
       </div>
       <p class="mt-0.5 text-xs leading-5 text-gray-500 dark:text-gray-400">
-        {{ t('keys.aggregateModeHint') }}
+        {{ t('orangeKeyGroupChain.aggregateModeHint') }}
       </p>
     </div>
     <button
@@ -31,7 +31,7 @@
   <div v-if="form.aggregateMode" class="space-y-2" data-test="aggregate-group-chain">
     <label class="input-label">{{ t('keys.aggregateGroupChainLabel') }}</label>
     <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">
-      {{ t('keys.aggregateGroupChainHint') }}
+      {{ t('orangeKeyGroupChain.aggregateGroupChainHint') }}
     </p>
     <div
       v-for="(groupId, index) in form.aggregateGroupIds"
@@ -179,7 +179,7 @@
         </template>
       </Select>
       <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-        {{ t('keys.fallbackGroupHint') }}
+        {{ t('orangeKeyGroupChain.fallbackGroupHint') }}
       </p>
     </div>
   </template>
@@ -238,7 +238,8 @@ const fallbackGroupOptions = computed<FallbackGroupOption[]>(() => {
     { value: null, label: t('keys.noFallbackGroup'), description: '' },
     ...props.groupOptions.filter(
       (option) =>
-        option.value !== props.formData.group_id && (!primary || option.platform === primary.platform)
+        option.value !== props.formData.group_id &&
+        (!primary || (option.platform === primary.platform && option.subscriptionType === primary.subscriptionType))
     )
   ]
 })
@@ -247,7 +248,12 @@ const aggregateGroupOptions = (index: number) => {
   const taken = new Set(
     form.aggregateGroupIds.filter((id, i): id is number => i !== index && id !== null)
   )
-  return props.formGroupOptions.filter((option) => !taken.has(option.value))
+  const member = props.formGroupOptions.find((option) => taken.has(option.value))
+  return props.formGroupOptions.filter((option) =>
+    !taken.has(option.value) && (!member || (
+      option.platform === member.platform && option.subscriptionType === member.subscriptionType
+    ))
+  )
 }
 
 const toggleAggregateMode = () => {
@@ -305,7 +311,7 @@ watch(
       initKeyGroupChainFormFromKey(key)
       void hydrateKeyGroupChain(
         key,
-        () => props.showEdit && props.selectedKey?.id === key.id,
+        () => props.showEdit && props.selectedKey?.id === key.id && props.formData.group_id === key.group_id,
         (groupId) => {
           setPrimaryGroup(groupId)
         }
@@ -318,10 +324,26 @@ watch(
 )
 
 watch(
+  () => props.formData.group_id,
+  (primaryId) => {
+    if (form.aggregateMode || form.fallbackGroupId === null || primaryId === null) return
+    const primary = props.groupOptions.find((option) => option.value === primaryId)
+    const fallback = props.groupOptions.find((option) => option.value === form.fallbackGroupId)
+    if (primaryId === form.fallbackGroupId || (primary && fallback && (
+      primary.platform !== fallback.platform || primary.subscriptionType !== fallback.subscriptionType
+    ))) {
+      form.fallbackGroupId = null
+    }
+  }
+)
+
+watch(
   () => props.createProvider,
   () => {
-    // 聚合链与供应商绑定：切换供应商即清空链，避免残留跨平台选择。
-    form.aggregateGroupIds = []
+    if (props.showEdit) return
+    // 创建时切换供应商会重置主分组，兜底和聚合候选必须一起重置。
+    form.fallbackGroupId = null
+    form.aggregateGroupIds = form.aggregateMode ? [null, null] : []
   }
 )
 

@@ -618,6 +618,8 @@ func (h *GatewayHandler) resolveGeminiCachedContentBinding(c *gin.Context, reqLo
 		googleError(c, http.StatusBadRequest, "Invalid cachedContent reference")
 		return nil, nil, false
 	}
+	// Orange 特有：绑定一旦确认即禁止订阅预检切组，无显式缓存时不影响路由。
+	c.Request = c.Request.WithContext(service.WithGeminiCachedContentBound(c.Request.Context()))
 	return record, rewritten, true
 }
 

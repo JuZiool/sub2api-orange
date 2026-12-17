@@ -65,7 +65,8 @@ export async function create(
   ipBlacklist?: string[],
   quota?: number,
   expiresInDays?: number,
-  rateLimitData?: { rate_limit_5h?: number; rate_limit_1d?: number; rate_limit_7d?: number }
+  rateLimitData?: { rate_limit_5h?: number; rate_limit_1d?: number; rate_limit_7d?: number },
+  orangeChain?: import('@/features/key-group-chain/types').OrangeKeyGroupWrite // Orange 特有：可选分组链，未传时沿用原请求。
 ): Promise<ApiKey> {
   const payload: CreateApiKeyRequest = { name }
   if (groupId !== undefined) {
@@ -96,6 +97,7 @@ export async function create(
     payload.rate_limit_7d = rateLimitData.rate_limit_7d
   }
 
+  if (orangeChain) Object.assign(payload, { orange_group_chain: orangeChain })
   const { data } = await apiClient.post<ApiKey>('/keys', payload)
   return data
 }

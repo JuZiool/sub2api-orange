@@ -144,7 +144,7 @@
  * Orange 特有：密钥列表“兜底分组”选择器（表格分组列的第二行）。
  *
  * 交互与改造前的分组选择浮层保持一致：
- * - 选项为“与主分组同平台、且不是主分组本身”的分组，首项是“不设置兜底分组”；
+ * - 选项为“与主分组同平台、同订阅类型且不是主分组本身”的分组，首项是“不设置兜底分组”；
  * - 支持按分组名/描述搜索（首项也参与搜索）；
  * - 选中后写入分组链（PUT /keys/:id/group-chain，mode=fallback），重新拉取列表；
  * - 与当前兜底相同则静默返回；主分组为空时不处理；失败只提示。
@@ -183,12 +183,12 @@ const chainRow = computed(() => props.row as KeyGroupChainKey)
 const fallbackEntry = computed(() => fallbackGroupOf(chainRow.value))
 const currentFallbackId = computed(() => fallbackEntry.value?.group_id ?? null)
 
-/** 候选分组：与主分组同平台、且不是主分组本身（与改造前一致）。 */
+/** 候选分组：与主分组同平台、同订阅类型且不是主分组本身（与改造前一致）。 */
 const candidateOptions = computed(() => {
   const primary = props.groupOptions.find((option) => option.value === props.row.group_id)
   return props.groupOptions.filter(
     (option) =>
-      option.value !== props.row.group_id && (!primary || option.platform === primary.platform)
+      option.value !== props.row.group_id && (!primary || (option.platform === primary.platform && option.subscriptionType === primary.subscriptionType))
   )
 })
 

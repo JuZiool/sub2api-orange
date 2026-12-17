@@ -39,29 +39,13 @@ const orangeAggregatedListModelCreated = 1704067200
 // 改成专属或撤销授权后，链上残留的成员不得再参与模型目录合并 / 白名单放行 / 生图门控，
 // 否则用户可以凭专属分组的白名单与模型清单绕过链首限制。
 func OrangeChainGroups(apiKey *APIKey) []*Group {
-	chain := apiKey.GroupChain()
+	chain := orangeUsableKeyChain(apiKey)
 	if len(chain) == 0 {
 		return nil
 	}
-	var user *User
-	if apiKey != nil {
-		user = apiKey.User
-	}
 	groups := make([]*Group, 0, len(chain))
-	seen := make(map[int64]struct{}, len(chain))
 	for _, entry := range chain {
-		group := entry.Group
-		if group == nil || group.ID <= 0 {
-			continue
-		}
-		if _, dup := seen[group.ID]; dup {
-			continue
-		}
-		if !orangeChainMemberUsableForUser(user, group) {
-			continue
-		}
-		seen[group.ID] = struct{}{}
-		groups = append(groups, group)
+		groups = append(groups, entry.Group)
 	}
 	return groups
 }
@@ -226,36 +210,17 @@ func orangePreselectChainGroupForModel(ctx context.Context, groupID *int64, requ
 		return ctx, groupID
 	}
 	routing, ok := orangeKeyRoutingFromContext(ctx)
-	if !ok || routing.apiKey == nil || len(routing.chain) < 2 {
+	if !ok || routing.apiKey == nil || len(routing.chain) == 0 {
 		return ctx, groupID
 	}
-	current := orangeChainGroupByID(routing.chain, *groupID)
-	if current == nil {
+	routing.setModel(ctx, model)
+	current := routing.chain[routing.cursor].Group
+	if current.ID != *groupID || routing.supports(current) {
 		return ctx, groupID
 	}
-	if OrangeModelSupportedByGroup(current, model, current.Platform) {
-		return ctx, groupID
-	}
-	for i := range routing.chain {
-		candidate := routing.chain[i].Group
-		if candidate == nil || candidate.ID <= 0 || candidate.ID == current.ID {
-			continue
-		}
-		if !candidate.IsActive() || !IsGroupContextValid(candidate) {
-			continue
-		}
-		if !OrangeModelSupportedByGroup(candidate, model, candidate.Platform) {
-			continue
-		}
-		if !activateOrangeKeyRouting(ctx, candidate.ID) {
-			return ctx, groupID
-		}
-		preselected := candidate.ID
-		slog.Info("orange_key_group_chain_model_preselect",
-			"from_group_id", current.ID,
-			"to_group_id", preselected,
-			"model", model)
-		return ctx, &preselected
+	if candidate, found := OrangeChainNextGroupAfterFailure(ctx, routing.apiKey, nil); found && activateOrangeKeyRouting(ctx, candidate.ID) {
+		slog.Info("orange_key_group_chain_model_preselect", "from_group_id", current.ID, "to_group_id", candidate.ID, "model", model)
+		return ctx, routing.apiKey.GroupID
 	}
 	return ctx, groupID
 }

@@ -128,6 +128,8 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 		channelMapping = service.ChannelMappingResult{MappedModel: reqModel}
 	}
 	forwardModel := openAIChannelForwardModel(channelMapping, reqModel)
+	var selectionCtx context.Context
+	h.orangeBindGroupRoute(c, orangeOpenAIGroupRoute{requestCtx: &selectionCtx, model: reqModel, endpoint: service.CompositeRouteEndpointChatCompletions, mapping: &channelMapping, forwardModel: &forwardModel}) // Orange 特有：切组重算渠道，无链不挂载。
 
 	if h.errorPassthroughService != nil {
 		service.BindErrorPassthroughService(c, h.errorPassthroughService)
@@ -193,7 +195,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	// 原请求 ctx 的候选池 immutable，不把选中账号写回。非池请求恒不生效。
 	poolDenials := newCompositePoolPlatformDenials()
 	var lastPolicyFailure compositePoolAttemptPolicyFailure
-	selectionCtx := c.Request.Context()
+	selectionCtx = c.Request.Context()
 
 	for {
 		if failoverClientGone(c) {

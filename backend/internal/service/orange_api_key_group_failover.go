@@ -1,15 +1,7 @@
 // Orange 特有：分组链的「上游故障换组」能力。
 //
-// 背景：既有的链推进（orange_api_key_group_chain.go 的 selectWithOrangeGroupChain /
-// orangeNextChainGroup）只认「分组内无可用账号」类错误；上游 5xx / 超时 / 连接失败这类
-// 账号级故障被 handler 的 failover 循环吃掉——A 组账号换完就报错，永远不会切到 B 组。
-//
-// 本文件补齐这一环，但只提供「纯查询 + 请求级激活」两个原语，不碰任何 handler 循环：
-//  1. OrangeChainNextGroupAfterFailure：沿请求级链找当前分组之后、未尝试过、且可用的
-//     下一组（纯查询，不改任何请求状态，便于单测）；
-//  2. ActivateOrangeChainGroupForRequest：把请求级 apiKey.Group / GroupID / ctxkey.Group
-//     切到该组，复用 activateOrangeKeyRouting（新 GroupID 指针 + 清 UserGroupRPMOverride），
-//     因此限流、计费、用量归属自动跟随新分组。
+// 无号和可重试的上游故障复用同一个下一组查询。上游错误由 handler 保留原始状态码，
+// 清除组内换号状态后再选号。实际尝试前统一校验目标组并刷新渠道。
 //
 // 切组判定口径（OrangeIsUpstreamFaultForGroupFailover）：只有「上游故障」才允许换组——
 // 5xx（含 503/504/520..524）、408 上游超时、连接失败（统一建模为 502 的传输错误）；
@@ -65,7 +57,7 @@ func OrangeChainNextGroupAfterFailure(ctx context.Context, apiKey *APIKey, faile
 	if ctx == nil {
 		return nil, false
 	}
-	if forcePlatform, _ := ctx.Value(ctxkey.ForcePlatform).(string); forcePlatform != "" {
+	if forcePlatform, _ := ctx.Value(ctxkey.ForcePlatform).(string); forcePlatform != "" || geminiCachedContentBoundFromContext(ctx) {
 		return nil, false
 	}
 	routing, ok := orangeKeyRoutingFromContext(ctx)
@@ -76,14 +68,8 @@ func OrangeChainNextGroupAfterFailure(ctx context.Context, apiKey *APIKey, faile
 	if currentGroupID <= 0 {
 		return nil, false
 	}
-	currentIndex := -1
-	for i := range routing.chain {
-		if routing.chain[i].Group != nil && routing.chain[i].Group.ID == currentGroupID {
-			currentIndex = i
-			break
-		}
-	}
-	if currentIndex < 0 {
+	currentIndex := routing.cursor
+	if routing.chain[currentIndex].Group.ID != currentGroupID {
 		return nil, false
 	}
 	// 预算：整链最多推进 (链长-1) 次。failedGroupIDs 只由切组助手登记「已经尝试过」的
@@ -99,7 +85,7 @@ func OrangeChainNextGroupAfterFailure(ctx context.Context, apiKey *APIKey, faile
 		if _, tried := failedGroupIDs[candidate.ID]; tried {
 			continue
 		}
-		if !candidate.IsActive() || !IsGroupContextValid(candidate) {
+		if !routing.supports(candidate) {
 			continue
 		}
 		return candidate, true
@@ -131,7 +117,7 @@ func ActivateOrangeChainGroupForRequest(ctx context.Context, apiKey *APIKey, gro
 	if apiKey != nil && routing.apiKey != nil && apiKey != routing.apiKey {
 		groupID := routed.ID
 		apiKey.GroupID = &groupID
-		apiKey.Group = routed
+		apiKey.Group = cloneOrangeGroup(routed)
 		orangeClearUserGroupRPMOverride(apiKey)
 	}
 	return true

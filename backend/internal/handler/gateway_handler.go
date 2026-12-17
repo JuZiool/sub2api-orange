@@ -199,6 +199,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 
 	// 解析渠道级模型映射
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
+	h.orangeBindGroupMapping(c, reqModel, &channelMapping, nil, nil) // Orange 特有：切组重算渠道，无链不挂载。
 
 	// 设置 max_tokens=1 + haiku 探测请求标识到 context 中
 	// 必须在 SetClaudeCodeClientContext 之前设置，因为 ClaudeCodeValidator 需要读取此标识进行绕过判断
@@ -720,6 +721,8 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		schedAPIKey := currentAPIKey
 		schedChannelMapping := channelMapping
 		schedReqModel := reqModel
+		// Orange 特有：同一钩子更新无号与故障切组的渠道，无链保持原映射。
+		orangeFailover.bindGatewayRouteRefresh(h, c, &orangeGatewayRouteRefresh{schedAPIKey: &schedAPIKey, schedChannelMapping: &schedChannelMapping, reqModel: &reqModel, schedReqModel: &schedReqModel, body: &body, isPoolRequest: &isPoolRequest, poolDenials: &poolDenials, lastPolicyFailure: &lastPolicyFailure, endpoint: service.CompositeRouteEndpointMessages})
 
 		for {
 			attemptParsedReq, err := parsedReq.CloneForBody(body)
@@ -799,6 +802,10 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			}
 			account := selection.Account
 			if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.anthropicSecurityAuditError) {
+				return
+			}
+			// Orange 特有：无链时保留原分组与模型。
+			if !h.orangeSyncSelectedRequestGroup(c, currentAPIKey, attemptParsedReq, reqModel, selection, sessionKey, streamStarted) {
 				return
 			}
 			prevQuotaPlatform := service.QuotaPlatform(c.Request.Context(), currentAPIKey)
@@ -2506,6 +2513,7 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 
 	// 校验 billing eligibility（订阅/余额）
 	// 【注意】不计算并发，但需要校验订阅/余额
+	service.OrangeBindGroupRoute(c.Request.Context(), parsedReq.Model, false, nil) // Orange 特有：无分组链时沿用主组 RPM。
 	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		status, code, message, retryAfter := billingErrorDetails(err)
 		if retryAfter > 0 {

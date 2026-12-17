@@ -96,3 +96,9 @@ export interface KeyGroupChainFormState {
 
 /** 与 useI18n().t 兼容的最小翻译函数签名（用于非组件模块发提示文案）。 */
 export type TranslateKey = (key: string, named?: Record<string, unknown>) => string
+
+/** Orange 特有：有序完整分组，只有主组时清除旧候选。省略字段表示不修改。 */
+export interface OrangeKeyGroupWrite {
+  group_ids: number[]
+  mode: KeyGroupChainIntent
+}

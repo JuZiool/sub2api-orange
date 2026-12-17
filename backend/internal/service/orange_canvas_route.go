@@ -30,7 +30,7 @@ func OrangeRestrictCanvasRoute(ctx context.Context, key *APIKey, model string) b
 	if !ok {
 		return allowed(key.Group)
 	}
-	if route.apiKey != key || key.GroupID == nil || *key.GroupID != route.primaryGroupID {
+	if route.apiKey != key || key.GroupID == nil || route.cursor != 0 || *key.GroupID != route.chain[0].Group.ID {
 		return false
 	}
 	eligible := make([]APIKeyGroupEntry, 0, len(route.chain))
