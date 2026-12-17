@@ -69,6 +69,7 @@ type OrangeDowngradeLatest struct {
 }
 
 type OrangeDowngradeTestService struct {
+	history    OrangeDowngradeHistoryRepository
 	settings   *OrangeSettingsService
 	groups     GroupRepository
 	groupTests *OrangeIQGroupTestService
@@ -237,6 +238,9 @@ func (s *OrangeDowngradeTestService) Start() {
 		return
 	}
 	c := cron.New(cron.WithLocation(s.location))
+	if s.history != nil {
+		_, _ = c.AddFunc("17 * * * *", s.pruneChecks)
+	}
 	if _, err := c.AddFunc("* * * * *", s.tick); err != nil {
 		return
 	}
@@ -300,7 +304,7 @@ func (s *OrangeDowngradeTestService) tick() {
 		return
 	}
 	defer s.runMu.Unlock()
-	if err := s.run(ctx, cfg); err != nil {
+	if err := s.run(ctx, cfg, false); err != nil {
 		s.writeFailedRun(ctx, err)
 	}
 }
@@ -324,7 +328,7 @@ func (s *OrangeDowngradeTestService) RunNow(ctx context.Context) error {
 		defer s.runMu.Unlock()
 		runCtx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 		defer cancel()
-		if err := s.run(runCtx, cfg); err != nil {
+		if err := s.run(runCtx, cfg, true); err != nil {
 			s.writeFailedRun(runCtx, err)
 		}
 	}()
@@ -348,13 +352,16 @@ type orangeDowngradeJob struct {
 	question OrangeDowngradeQuestion
 }
 
-func (s *OrangeDowngradeTestService) run(ctx context.Context, cfg *OrangeDowngradeConfig) error {
+func (s *OrangeDowngradeTestService) run(ctx context.Context, cfg *OrangeDowngradeConfig, manual bool) error {
 	if cfg == nil || !orangeDowngradeConfigRunnable(cfg) {
 		return errors.New("scheduled downgrade detection is not configured")
 	}
 	if s.groupTests == nil {
 		return errors.New("group test service is unavailable")
 	}
+	finishChecks := s.beginChecks(cfg, manual)
+	var results []OrangeDowngradeResult
+	defer func() { finishChecks(results) }()
 	groups := make([]*Group, 0, len(cfg.GroupIDs))
 	for _, id := range cfg.GroupIDs {
 		group, err := s.groups.GetByIDLite(ctx, id)
@@ -370,7 +377,7 @@ func (s *OrangeDowngradeTestService) run(ctx context.Context, cfg *OrangeDowngra
 			jobs = append(jobs, orangeDowngradeJob{groupID: group.ID, qIndex: i, question: question})
 		}
 	}
-	results := make([]OrangeDowngradeResult, len(jobs))
+	results = make([]OrangeDowngradeResult, len(jobs))
 	for index, job := range jobs {
 		group := groups[index/len(cfg.Questions)]
 		results[index] = OrangeDowngradeResult{

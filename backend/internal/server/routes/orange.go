@@ -49,6 +49,7 @@ func RegisterOrangeRoutes(
 		authenticated.GET("/orange/canvas/keys", h.APIKey.OrangeCanvasKeys(settingService))
 		authenticated.GET("/usage/ranking", panelRateLimiter.Heavy(), h.Usage.OrangeRanking)
 		authenticated.GET("/orange/downgrade-test/latest", panelRateLimiter.Heavy(), h.Admin.OrangeDowngradeTest.PublicLatest)
+		authenticated.GET("/orange/downgrade-test/history", panelRateLimiter.Heavy(), channelMonitorModeV2Guard(settingService), h.OrangeDowngradeHistory(false))
 	}
 
 	// ③ 管理端：守卫链与 routes/admin.go（以及 routes/payment.go 的 /admin/payment 组）同构
@@ -77,6 +78,7 @@ func RegisterOrangeRoutes(
 		admin.GET("/orange/downgrade-test/config", h.Admin.OrangeDowngradeTest.GetConfig)
 		admin.PUT("/orange/downgrade-test/config", h.Admin.OrangeDowngradeTest.SaveConfig)
 		admin.GET("/orange/downgrade-test/latest", h.Admin.OrangeDowngradeTest.Latest)
+		admin.GET("/orange/downgrade-test/history", channelMonitorModeV2Guard(settingService), h.OrangeDowngradeHistory(true))
 		admin.POST("/orange/downgrade-test/run", h.Admin.OrangeDowngradeTest.RunNow)
 	}
 }

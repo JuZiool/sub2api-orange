@@ -32,6 +32,7 @@
                 <span>{{ t('orangeChannelCards.averageTtft') }} <b class="text-gray-800 dark:text-gray-200">{{ metricsFor(row).ttft }}</b></span>
               </div>
               <OrangeChannelTimeline :row="row" :coverage="coverage" />
+              <OrangeDowngradeTimeline v-if="history" :row="row" :coverage="coverage" :history="history" />
             </article>
           </div>
         </div>
@@ -46,9 +47,11 @@ import { useI18n } from 'vue-i18n'
 import type { MonitorCoverage, MonitorMatrixRow } from '@/api/channelMonitorV2'
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import OrangeChannelTimeline from './OrangeChannelTimeline.vue'
+import OrangeDowngradeTimeline from './OrangeDowngradeTimeline.vue'
+import type { OrangeCheckHistory } from './api/orange'
 import { metricsFor, rowStatus } from './orangeChannelCardsFormat'
 
-const props = defineProps<{ group: MonitorMatrixRow; rows: MonitorMatrixRow[]; coverage: MonitorCoverage; loading: boolean }>()
+const props = defineProps<{ group: MonitorMatrixRow; rows: MonitorMatrixRow[]; coverage: MonitorCoverage; loading: boolean; history?: OrangeCheckHistory }>()
 const emit = defineEmits<{ close: [] }>()
 const { t, locale } = useI18n()
 const summary = computed(() => [

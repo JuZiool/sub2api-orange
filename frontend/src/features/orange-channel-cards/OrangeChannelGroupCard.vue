@@ -30,6 +30,7 @@
     </div>
 
     <OrangeChannelTimeline :row="row" :coverage="coverage" />
+    <OrangeDowngradeTimeline v-if="history" :row="row" :coverage="coverage" :history="history" />
     <button type="button" class="btn btn-ghost mt-3 min-h-9 w-full justify-start !px-1 text-left text-sm font-semibold text-primary-700 dark:text-primary-300" @click="$emit('models', row)">
       {{ t('orangeChannelCards.modelDetails') }} <span aria-hidden="true" class="ml-1">›</span>
     </button>
@@ -42,9 +43,11 @@ import { useI18n } from 'vue-i18n'
 import type { MonitorCoverage, MonitorMatrixRow } from '@/api/channelMonitorV2'
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import OrangeChannelTimeline from './OrangeChannelTimeline.vue'
+import OrangeDowngradeTimeline from './OrangeDowngradeTimeline.vue'
+import type { OrangeCheckHistory } from './api/orange'
 import { metricsFor, rowStatus } from './orangeChannelCardsFormat'
 
-const props = defineProps<{ row: MonitorMatrixRow; coverage: MonitorCoverage; multiplier?: number }>()
+const props = defineProps<{ row: MonitorMatrixRow; coverage: MonitorCoverage; multiplier?: number; history?: OrangeCheckHistory }>()
 defineEmits<{ models: [row: MonitorMatrixRow] }>()
 const { t } = useI18n()
 const status = computed(() => t('orangeChannelCards.' + rowStatus(props.row, props.coverage)))

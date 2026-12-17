@@ -11,7 +11,8 @@
       </div>
       <div class="mt-0.5 tabular-nums text-gray-500 dark:text-gray-400">{{ range }}</div>
       <div class="mt-2 border-t border-gray-100 pt-2 dark:border-dark-700">
-        <dl v-if="metrics" class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5">
+        <slot v-if="!interval" />
+        <dl v-else-if="metrics" class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5">
           <dt>{{ t('orangeChannelCards.successRate') }}</dt><dd>{{ metrics.success }}</dd>
           <dt>{{ t('orangeChannelCards.cacheRate') }}</dt><dd>{{ metrics.cache }}</dd>
           <dt>{{ t('orangeChannelCards.averageTtft') }}</dt><dd>{{ metrics.ttft }}</dd>
@@ -31,7 +32,8 @@ import { metricsFor, type OrangeTimelineSlot } from './orangeChannelCardsFormat'
 
 const props = defineProps<{
   anchor: HTMLElement
-  interval: OrangeTimelineSlot
+  interval?: OrangeTimelineSlot
+  badgeClass?: string
   name: string
   status: string
   range: string
@@ -39,9 +41,10 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const panel = ref<HTMLElement>()
-const metrics = computed(() => props.interval.bucket && metricsFor(props.interval.bucket))
+const metrics = computed(() => props.interval?.bucket && metricsFor(props.interval.bucket))
 const badge = computed(() => {
-  switch (props.interval.bucket?.health.overall) {
+  if (props.badgeClass) return props.badgeClass
+  switch (props.interval?.bucket?.health.overall) {
     case 'healthy': return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
     case 'warning': return 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
     case 'critical': return 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300'

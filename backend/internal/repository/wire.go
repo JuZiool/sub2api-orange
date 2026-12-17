@@ -65,6 +65,7 @@ func ProvideSchedulerCache(rdb *redis.Client, cfg *config.Config) service.Schedu
 
 // ProviderSet is the Wire provider set for all repositories
 var ProviderSet = wire.NewSet(
+	NewOrangeDowngradeHistoryRepository, // Orange 特有：未启用检测时不产生历史记录。
 	NewUserRepository,
 	NewMCPOAuthRepository,
 	NewAPIKeyRepository,

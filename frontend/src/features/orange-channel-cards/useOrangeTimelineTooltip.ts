@@ -1,6 +1,5 @@
 import { computed, onBeforeUnmount, shallowRef, watch, type ComputedRef } from 'vue'
 import { createSharedComposable } from '@vueuse/core'
-import type { OrangeTimelineSlot } from './orangeChannelCardsFormat'
 
 // 分组和模型抽屉共用一个活动格，最后一条时间轴卸载时释放。
 const useActiveSlot = createSharedComposable(() => shallowRef<{
@@ -10,7 +9,7 @@ const useActiveSlot = createSharedComposable(() => shallowRef<{
   tapped: boolean
 } | null>(null))
 
-export function useOrangeTimelineTooltip(slots: ComputedRef<OrangeTimelineSlot[]>) {
+export function useOrangeTimelineTooltip<T extends { start: string }>(slots: ComputedRef<T[]>) {
   const active = useActiveSlot()
   const owner = Symbol()
   const current = computed(() => active.value?.owner === owner ? active.value : null)
@@ -22,12 +21,12 @@ export function useOrangeTimelineTooltip(slots: ComputedRef<OrangeTimelineSlot[]
     if (current.value) active.value = null
   }
 
-  function open(event: Event, slot: OrangeTimelineSlot, tapped = false) {
+  function open(event: Event, slot: T, tapped = false) {
     window.clearTimeout(timer)
     active.value = { owner, anchor: event.currentTarget as HTMLElement, start: slot.start, tapped }
   }
 
-  function enter(event: PointerEvent, slot: OrangeTimelineSlot) {
+  function enter(event: PointerEvent, slot: T) {
     if (event.pointerType !== 'touch') open(event, slot)
   }
 
@@ -37,7 +36,7 @@ export function useOrangeTimelineTooltip(slots: ComputedRef<OrangeTimelineSlot[]
     timer = window.setTimeout(close, 70)
   }
 
-  function click(event: MouseEvent, slot: OrangeTimelineSlot) {
+  function click(event: MouseEvent, slot: T) {
     // 触屏首次点击前浏览器可能先触发 focus，只有第二次点按才收起。
     if (current.value?.tapped && current.value.anchor === event.currentTarget) close()
     else open(event, slot, true)

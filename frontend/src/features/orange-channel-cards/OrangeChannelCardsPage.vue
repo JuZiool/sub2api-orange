@@ -27,6 +27,7 @@
             :row="row"
             :coverage="matrix.coverage"
             :multiplier="multipliers.get(Number(row.group_id))"
+            :history="history"
             @models="openModels"
           />
         </div>
@@ -42,6 +43,7 @@
             <i class="orange-status-color h-2 w-2 rounded-full" :class="'health-' + color" />{{ t('orangeChannelCards.' + key) }}
           </span>
         </div>
+        <OrangeDowngradeLegend v-if="history" />
         <p class="m-0"><span v-if="!isAdmin">{{ t('orangeChannelCards.privacyHint') }} · </span>{{ t('orangeChannelCards.chooseSlot') }}</p>
       </footer>
     </section>
@@ -52,13 +54,14 @@
       :rows="modelRows"
       :coverage="modelCoverage || matrix.coverage"
       :loading="modelsLoading"
+      :history="history"
       @close="closeModels"
     />
   </AppLayout>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MonitorCoverage, MonitorMatrixResponse, MonitorMatrixRow, MonitorSnapshot } from '@/api/channelMonitorV2'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -66,7 +69,8 @@ import Icon from '@/components/icons/Icon.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
-import { getOrangeGroupMatrix, getOrangeGroupModels, getOrangeGroupMultipliers, getOrangeMonitorSnapshot } from './api/orange'
+import { getOrangeCheckHistory, getOrangeGroupMatrix, getOrangeGroupModels, getOrangeGroupMultipliers, getOrangeMonitorSnapshot, type OrangeCheckHistory } from './api/orange'
+import OrangeDowngradeLegend from './OrangeDowngradeLegend.vue'
 import OrangeChannelGroupCard from './OrangeChannelGroupCard.vue'
 import OrangeChannelModelDetails from './OrangeChannelModelDetails.vue'
 
@@ -75,6 +79,7 @@ const authStore = useAuthStore()
 const appStore = useAppStore()
 const isAdmin = computed(() => authStore.isAdmin)
 const matrix = ref<MonitorMatrixResponse | null>(null)
+const history = shallowRef<OrangeCheckHistory>()
 const snapshot = ref<MonitorSnapshot | null>(null)
 const multipliers = ref(new Map<number, number>())
 const loading = ref(false)
@@ -109,6 +114,10 @@ async function reload() {
   controller = request
   const id = ++sequence
   loading.value = true
+  // 检测历史独立刷新，慢请求或失败均不阻塞调用状态。
+  void getOrangeCheckHistory(isAdmin.value, request.signal).catch(() => undefined).then(data => {
+    if (id === sequence && !request.signal.aborted) history.value = data?.visible ? data : undefined
+  })
   const results = await Promise.allSettled([
     getOrangeGroupMatrix(isAdmin.value, request.signal),
     getOrangeMonitorSnapshot(isAdmin.value, request.signal),
@@ -162,6 +171,7 @@ function closeModels() {
 watch([() => authStore.user?.id, isAdmin], () => {
   closeModels()
   matrix.value = null
+  history.value = undefined
   snapshot.value = null
   multipliers.value.clear()
   if (authStore.user) void reload()

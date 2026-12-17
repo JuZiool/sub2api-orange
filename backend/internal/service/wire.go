@@ -681,8 +681,10 @@ func ProvideOrangeDowngradeTestService(
 	groups GroupRepository,
 	groupTests *OrangeIQGroupTestService,
 	cfg *config.Config,
+	history OrangeDowngradeHistoryRepository, // Orange 特有：无历史时保留最近一轮展示。
 ) *OrangeDowngradeTestService {
 	svc := NewOrangeDowngradeTestService(NewOrangeSettingsService(settingService), groups, groupTests, cfg)
+	svc.history = history
 	svc.Start()
 	return svc
 }

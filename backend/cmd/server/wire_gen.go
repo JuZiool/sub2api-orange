@@ -297,7 +297,9 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	idempotencyCoordinator := service.ProvideIdempotencyCoordinator(idempotencyRepository, configConfig)
 	claudeResetCreditService := service.ProvideClaudeResetCreditService(accountRepository, claudeTokenProvider, proxyRepository, settingService, idempotencyCoordinator, leaderLockCache)
 	orangeIQGroupTestService := service.NewOrangeIQGroupTestService(groupRepository, accountTestService, gatewayService, openAIGatewayService, concurrencyService)
-	orangeDowngradeTestService := service.ProvideOrangeDowngradeTestService(settingService, groupRepository, orangeIQGroupTestService, configConfig)
+	// Orange 特有：接入检测历史仓储，未配置检测时不产生记录。
+	orangeDowngradeHistoryRepository := repository.NewOrangeDowngradeHistoryRepository(db)
+	orangeDowngradeTestService := service.ProvideOrangeDowngradeTestService(settingService, groupRepository, orangeIQGroupTestService, configConfig, orangeDowngradeHistoryRepository)
 	orangeDowngradeTestHandler := admin.NewOrangeDowngradeTestHandler(orangeDowngradeTestService)
 	adminHandlers := handler.ProvideAdminHandlers(dashboardHandler, adminUserHandler, groupHandler, accountHandler, adminAnnouncementHandler, dataManagementHandler, backupHandler, oAuthHandler, openAIOAuthHandler, geminiOAuthHandler, antigravityOAuthHandler, grokOAuthHandler, cnProviderHandler, proxyHandler, adminRedeemHandler, promoHandler, settingHandler, opsHandler, systemHandler, adminSubscriptionHandler, adminUsageHandler, userAttributeHandler, errorPassthroughHandler, tlsFingerprintProfileHandler, pluginHandler, adminAPIKeyHandler, scheduledTestHandler, channelHandler, channelMonitorHandler, channelMonitorRequestTemplateHandler, contentModerationHandler, promptAdminHandler, paymentHandler, affiliateHandler, complianceHandler, auditLogHandler, upstreamBillingProbeService, ollamaCloudUsageService, openCodeGoUsageService, claudeResetCreditService, orangeDowngradeTestHandler)
 	usageRecordWorkerPool := service.NewUsageRecordWorkerPool(configConfig)
