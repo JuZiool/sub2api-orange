@@ -53,6 +53,10 @@ func (h *RedeemHandler) Redeem(c *gin.Context) {
 		return
 	}
 
+	// Orange 特有：仅处理已创建的拼手气红包，未命中时走原兑换逻辑。
+	if h.tryOrangePacket(c, subject.UserID, req.Code) {
+		return
+	}
 	result, err := h.redeemService.Redeem(c.Request.Context(), subject.UserID, req.Code)
 	if err != nil {
 		response.ErrorFrom(c, err)

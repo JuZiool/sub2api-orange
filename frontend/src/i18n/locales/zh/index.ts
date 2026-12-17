@@ -9,6 +9,7 @@ import admin from './admin'
 import misc from './misc'
 // Orange 特有：Orange 自有命名空间（orangeNav / orangeTokenRanking / orangeSettings / rateCalculator）
 import orange from './orange'
+import orangeLuckyPacket from './orangeLuckyPacket' // Orange 特有：红包专用文案，普通兑换不变。
 import orangeFeeCalculator from './orangeFeeCalculator'
 // Orange 特有：挂载管理员 IQ 测试独立文案。
 import orangeIQTest from './orangeIQTest'
@@ -31,6 +32,7 @@ export default {
   admin,
   ...misc,
   ...orange,
+  ...orangeLuckyPacket,
   ...orangeFeeCalculator,
   // Orange 特有：合并独立 IQ 测试文案。
   ...orangeIQTest,

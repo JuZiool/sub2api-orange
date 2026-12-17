@@ -48,6 +48,7 @@
               <Icon name="edit" size="md" class="mr-2" />
               {{ t('admin.redeem.batchUpdate') }}
             </button>
+            <PacketManager />
             <button @click="showGenerateDialog = true" class="btn btn-primary">
               {{ t('admin.redeem.generateCodes') }}
             </button>
@@ -611,6 +612,8 @@
 </template>
 
 <script setup lang="ts">
+// Orange 特有：独立红包入口，未打开时不请求数据，不改变原生成流程。
+import PacketManager from '@/features/lucky-packet/PacketManager.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

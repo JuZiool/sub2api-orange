@@ -11,7 +11,7 @@ import (
 // RegisterOrangeRoutes 注册 Orange 特有接口。
 //
 // Orange 特有：所有数据落在自建的 orange_* 表，不读写上游 settings / api_keys / groups 等表的私有状态；
-// 对上游表只做只读查询。上游文件改动仅限 router.go 调用本函数这一行。
+// 红包发放例外：同一事务增加用户余额并写入已使用的余额调整流水。
 //
 // 路由清单（见 文档/功能分析/2026-11-22-用量排行与系统设置功能开关恢复分析.md §7.4）：
 //
@@ -62,6 +62,9 @@ func RegisterOrangeRoutes(
 	{
 		admin.GET("/orange/features", h.Setting.OrangeAdminGetFeatures)
 		admin.PUT("/orange/features", h.Setting.OrangeAdminUpdateFeatures)
+		// Orange 特有：仅管理员创建和查看拼手气红包，用户复用原兑换入口。
+		admin.POST("/orange/lucky-packets", h.Admin.Redeem.CreateOrangePacket)
+		admin.GET("/orange/lucky-packets", h.Admin.Redeem.RecentOrangePackets)
 		// Orange 特有：管理员读取完整密钥配置与原子编辑；用户端归属校验不变。
 		admin.GET("/orange/users/:user_id/api-keys", h.APIKey.OrangeAdminListKeys)
 		admin.GET("/orange/users/:user_id/api-key-group-options", h.APIKey.OrangeAdminKeyGroupOptions)

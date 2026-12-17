@@ -80,8 +80,9 @@
 
       <!-- Success Message -->
       <transition name="fade">
+        <PacketReceipt v-if="redeemResult?.type === 'orange_packet'" :result="redeemResult" />
         <div
-          v-if="redeemResult"
+          v-else-if="redeemResult"
           class="card border-emerald-200 bg-emerald-50 dark:border-emerald-800/50 dark:bg-emerald-900/20"
         >
           <div class="p-6">
@@ -180,7 +181,7 @@
               <ul
                 class="mt-2 list-inside list-disc space-y-1 text-sm text-primary-700 dark:text-primary-400"
               >
-                <li>{{ t('redeem.codeRule1') }}</li>
+                <li>{{ t('orangePacket.rule') }}</li>
                 <li>{{ t('redeem.codeRule2') }}</li>
                 <li>
                   {{ t('redeem.codeRule3') }}
@@ -366,6 +367,9 @@
 </template>
 
 <script setup lang="ts">
+// Orange 特有：仅红包展示领取结果与专用提示，普通兑换保留上游文案。
+import PacketReceipt from '@/features/lucky-packet/PacketReceipt.vue'
+import { packetErrorKey, successKey } from '@/features/lucky-packet/packet'
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -511,9 +515,9 @@ const handleRedeem = async () => {
     await fetchHistory()
 
     // Show success toast
-    appStore.showSuccess(t('redeem.codeRedeemSuccess'))
+    appStore.showSuccess(t(successKey(result)))
   } catch (error: any) {
-    errorMessage.value = error.response?.data?.detail || t('redeem.failedToRedeem')
+    errorMessage.value = error.response?.data?.detail || t(packetErrorKey(error.reason))
 
     appStore.showError(t('redeem.redeemFailed'))
   } finally {
