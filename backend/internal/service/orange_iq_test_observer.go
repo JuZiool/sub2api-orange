@@ -209,7 +209,7 @@ type orangeIQCompletion struct {
 	reportedModel string
 }
 
-func orangeIQVerifyCompletion(raw []byte, platform string) orangeIQCompletion {
+func orangeIQVerifyCompletion(raw []byte, platform string, fixedCandy bool) orangeIQCompletion {
 	result := orangeIQCompletion{}
 	if platform == PlatformAnthropic {
 		var stopped bool
@@ -252,13 +252,17 @@ func orangeIQVerifyCompletion(raw []byte, platform string) orangeIQCompletion {
 			continue
 		}
 		typeName, _ := payload["type"].(string)
+		// Orange 特有：糖果题与连接测试的正常结束事件对齐，空详情不代表截断。
+		if fixedCandy && typeName == "response.done" {
+			typeName = "response.completed"
+		}
 		if typeName == "response.completed" || typeName == "response.incomplete" || typeName == "response.failed" {
 			terminal = typeName == "response.completed"
 			if response, ok := payload["response"].(map[string]any); ok {
 				status, _ := response["status"].(string)
 				completedStatus = status == "completed"
 				result.reportedModel, _ = response["model"].(string)
-				if _, incomplete := response["incomplete_details"]; incomplete {
+				if details, present := response["incomplete_details"]; present && (!fixedCandy || details != nil) {
 					result.truncated = true
 				}
 				result.refused = orangeIQResponsesRefused(response)

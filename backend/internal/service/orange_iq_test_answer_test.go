@@ -72,7 +72,7 @@ func TestOrangeIQVerifyCompletionRequiresProviderTerminal(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := orangeIQVerifyCompletion([]byte(tt.body), tt.platform)
+			got := orangeIQVerifyCompletion([]byte(tt.body), tt.platform, false)
 			if got.complete != tt.complete || got.truncated != tt.truncated {
 				t.Fatalf("got %+v; want complete=%v truncated=%v", got, tt.complete, tt.truncated)
 			}

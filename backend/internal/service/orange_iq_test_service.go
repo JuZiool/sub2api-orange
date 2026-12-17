@@ -258,7 +258,9 @@ func RunOrangeIQTest(parent context.Context, tests *AccountTestService, concurre
 	answer, eventError, eventComplete := orangeIQParseTestEvents(writer.Body.Bytes())
 	requestBody, responseBody, upstreamStatus, overflow, attemptCount, firstRequestAt := observation.snapshot()
 	sentModel, sentEffort := orangeIQRequestModelAndEffort(requestBody)
-	completion := orangeIQVerifyCompletion(responseBody, account.Platform)
+	// Orange 特有：仅内置糖果题使用严格判分，保留自定义题的兼容规则。
+	fixedCandy := orangeIsFixedCandy(normalized)
+	completion := orangeIQVerifyCompletion(responseBody, account.Platform, fixedCandy)
 	result := &OrangeIQTestResult{
 		AccountID: account.ID, AccountName: account.Name, Platform: account.Platform,
 		RequestedModel: normalized.Model, SentModel: sentModel, ReportedModel: completion.reportedModel,
@@ -294,9 +296,17 @@ func RunOrangeIQTest(parent context.Context, tests *AccountTestService, concurre
 		result.ErrorCode, result.ErrorMessage = "refused", "模型拒绝回答，无法判题。"
 		return result, nil
 	}
-	judgment := JudgeOrangeIQAnswer(answer, normalized.ExpectedAnswer, normalized.MatchMode)
-	if orangeIQApplyDetectedAnswer(result, judgment, eventComplete, completion.complete) {
-		return result, nil
+	var judgment OrangeIQJudgment
+	if fixedCandy {
+		result.JudgmentVersion = "orange-candy-21-v1"
+		if eventComplete && completion.complete {
+			judgment = orangeJudgeFixedCandy(answer)
+		}
+	} else {
+		judgment = JudgeOrangeIQAnswer(answer, normalized.ExpectedAnswer, normalized.MatchMode)
+		if orangeIQApplyDetectedAnswer(result, judgment, eventComplete, completion.complete) {
+			return result, nil
+		}
 	}
 	if !eventComplete || !completion.complete {
 		result.ErrorCode, result.ErrorMessage = "incomplete_response", "未观察到可靠的上游完整结束标记，无法判题。"
