@@ -360,7 +360,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		defer func() {
 			stickyGuard.RollbackIfUnserved(c.Request.Context(), reqLog)
 		}()
-		orangeFailover := newOrangeGroupChainFailoverState(nil) // Orange 特有：上游故障切组的请求级状态；无链时恒为空，行为与上游一致。
+		orangeFailover := newOrangeGatewayFailover(stickyGuard, nil) // Orange 特有：切组回滚临时绑定，无链沿用上游。
 
 		// 单账号分组首次 503 就不设模型限流标记，避免设 29s 限流导致后续请求连续快速失败；
 		// 是否单账号分组在 antigravity 账号遇到 503 或模型限流预检查时才判定。
@@ -734,7 +734,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		}
 	}()
 
-	orangeFailover := newOrangeGroupChainFailoverState(nil) // Orange 特有：上游故障切组的请求级状态；无链时恒为空，行为与上游一致。
+	orangeFailover := newOrangeGatewayFailover(stickyGuard, &attemptedAccountIDs) // Orange 特有：切组隔离绑定及尝试记录，无链沿用上游。
 
 	for {
 		fs := NewFailoverState(h.maxAccountSwitches, hasBoundSession)

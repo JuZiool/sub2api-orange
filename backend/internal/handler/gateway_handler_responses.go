@@ -256,7 +256,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	schedChannelMapping := channelMapping
 	schedReqModel := reqModel
 	// Orange 特有：上游故障切组的请求级状态；无链时恒为空，行为与上游一致。
-	orangeFailover := newOrangeGroupChainFailoverState(nil)
+	orangeFailover := newOrangeGatewayFailover(stickyGuard, nil) // Orange 特有：切组回滚临时绑定，无链沿用上游。
 	// Orange 特有：跨组后重算当前端点路由；普通请求的上下文保持原样。
 	orangeFailover.bindGatewayRouteRefresh(h, c, &orangeGatewayRouteRefresh{schedAPIKey: &schedAPIKey, schedChannelMapping: &schedChannelMapping, reqModel: &reqModel, schedReqModel: &schedReqModel, body: &body, requestCtx: &requestCtx, isPoolRequest: &isPoolRequest, poolDenials: &poolDenials, lastPolicyFailure: &lastPolicyFailure, endpoint: service.CompositeRouteEndpointResponses})
 

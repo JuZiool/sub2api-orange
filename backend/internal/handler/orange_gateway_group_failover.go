@@ -77,8 +77,10 @@ type orangeGroupChainFailoverState struct {
 	failedGroupIDs map[int64]struct{}
 	// openAIReset 是 OpenAI 网关换号循环里切组后需要清零的请求级计数；
 	// Claude/Gemini 网关（failover 状态由 *FailoverState 承载）为 nil。
-	openAIReset  *orangeOpenAIFailoverReset
-	routeRefresh *orangeGatewayRouteRefresh
+	openAIReset         *orangeOpenAIFailoverReset
+	routeRefresh        *orangeGatewayRouteRefresh
+	stickyGuard         *stickySessionRollbackGuard
+	attemptedAccountIDs *[]int64
 }
 
 type orangeGatewayRouteRefresh struct {
@@ -103,6 +105,23 @@ func newOrangeGroupChainFailoverState(openAIReset *orangeOpenAIFailoverReset) *o
 	}
 }
 
+// Orange 特有：通用网关复用官方守卫。只有实际切组才结束上组的临时绑定。
+func newOrangeGatewayFailover(guard *stickySessionRollbackGuard, attempted *[]int64) *orangeGroupChainFailoverState {
+	state := newOrangeGroupChainFailoverState(nil)
+	state.stickyGuard, state.attemptedAccountIDs = guard, attempted
+	return state
+}
+
+func (s *orangeGroupChainFailoverState) resetGroupSticky(ctx context.Context) {
+	if s.stickyGuard != nil {
+		s.stickyGuard.ResetForFallbackGroup(ctx, logger.FromContext(ctx))
+	}
+	// 旧组尝试过的账号不能作为新组允许覆盖的并发绑定。
+	if s.attemptedAccountIDs != nil {
+		*s.attemptedAccountIDs = nil
+	}
+}
+
 // switchGatewayFailoverState 是 Claude/Gemini 网关「换号耗尽」插入点的实现：
 // 只有「上游故障 + 链上还有下一组」才切组，并把 apiKey / FailoverState 换成新分组与
 // 新预算（口径与原代码一致：gemini 走 gemini 预算）。返回 false 表示不切组，
@@ -118,6 +137,7 @@ func (s *orangeGroupChainFailoverState) switchGatewayFailoverState(h *GatewayHan
 	if !switched {
 		return false
 	}
+	s.resetGroupSticky(c.Request.Context())
 	*apiKey = next
 	if refresh {
 		h.orangeRefreshChainGroupRequestContext(c, next)
@@ -220,6 +240,7 @@ func (s *orangeGroupChainFailoverState) switchGatewayMessagesFailover(h *Gateway
 	if !switched {
 		return false
 	}
+	s.resetGroupSticky(c.Request.Context())
 	*currentAPIKey = next
 	h.orangeRefreshChainGroupRequestContext(c, next)
 	if sessionSlotAccounts != nil {

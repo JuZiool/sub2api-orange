@@ -587,10 +587,10 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			return
 		}
 	}
-	orangeFailover := newOrangeGroupChainFailoverState(nil) // Orange 特有：无链或显式缓存绑定时不切组。
 	fs := NewFailoverState(maxAccountSwitches, hasBoundSession)
 	fs.SetBoundAccountID(sessionBoundAccountID)
 	stickyGuard := newStickySessionRollbackGuard(h.gatewayService, sessionKey)
+	orangeFailover := newOrangeGatewayFailover(stickyGuard, nil) // Orange 特有：切组回滚临时绑定，无链或显式缓存绑定时不切组。
 	defer func() {
 		stickyGuard.RollbackIfUnserved(c.Request.Context(), reqLog)
 	}()

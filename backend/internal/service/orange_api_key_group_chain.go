@@ -490,13 +490,15 @@ func (s *GatewayService) orangeChainGatewaySelectAccountForModelExclusions(ctx c
 
 // orangeChainGatewaySelectAccountWithLoadAwareness 挂载 GatewayService.SelectAccountWithLoadAwareness。
 func (s *GatewayService) orangeChainGatewaySelectAccountWithLoadAwareness(ctx context.Context, groupID *int64, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}, metadataUserID string, sub2apiUserID int64) orangeChainOutcome[*AccountSelectionResult] {
-	if _, ok := orangeRoutingForSelection(ctx, groupID); !ok {
+	routing, ok := orangeRoutingForSelection(ctx, groupID)
+	if !ok {
 		return orangeChainOutcome[*AccountSelectionResult]{}
 	}
 	selection, err := selectWithOrangeGroupChain(ctx, groupID, requestedModel,
 		func(groupCtx context.Context, chainGroupID *int64, model string) (*AccountSelectionResult, error) {
 			return s.SelectAccountWithLoadAwareness(groupCtx, chainGroupID, sessionHash, model, excludedIDs, metadataUserID, sub2apiUserID)
 		}, orangeSelectionResultHit, func(sel *AccountSelectionResult) {
+			s.orangeRollbackRejectedSticky(ctx, routing.apiKey.GroupID, sessionHash, sel)
 			s.ReleaseAccountSession(context.Background(), sel.Account, sessionHash)
 		})
 	return orangeChainOutcome[*AccountSelectionResult]{Value: selection, Err: err, Handled: true}
