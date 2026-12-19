@@ -356,6 +356,10 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	if platform == service.PlatformGemini {
 		fs := NewFailoverState(h.maxAccountSwitchesGemini, hasBoundSession)
 		fs.SetBoundAccountID(sessionBoundAccountID)
+		stickyGuard := newStickySessionRollbackGuard(h.gatewayService, sessionKey)
+		defer func() {
+			stickyGuard.RollbackIfUnserved(c.Request.Context(), reqLog)
+		}()
 		orangeFailover := newOrangeGroupChainFailoverState(nil) // Orange 特有：上游故障切组的请求级状态；无链时恒为空，行为与上游一致。
 
 		// 单账号分组首次 503 就不设模型限流标记，避免设 29s 限流导致后续请求连续快速失败；
@@ -411,6 +415,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 			}
 			account := selection.Account
+			stickyGuard.RecordSelection(apiKey.GroupID, selection)
 			if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.anthropicSecurityAuditError) {
 				return
 			}
@@ -505,8 +510,11 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			// 等待路径保持既有 eager 绑定（无门时 helper 直接绑定）；调度器已
 			// 抢槽的直达路径无门时由选号内部绑定，这里只在门下补准入后绑定。
 			if selection.ProfitGateActive() || !selection.Acquired {
-				if err := h.gatewayService.BindStickySessionAfterProfitAdmission(admissionCtx, apiKey.GroupID, sessionKey, account.ID); err != nil {
+				bound, err := h.gatewayService.BindStickySessionAfterProfitAdmissionStatus(admissionCtx, apiKey.GroupID, sessionKey, account.ID)
+				if err != nil {
 					reqLog.Warn("gateway.bind_sticky_session_after_profit_admission_failed", zap.Int64("account_id", account.ID), zap.Error(err))
+				} else {
+					stickyGuard.RecordPostAdmissionBind(apiKey.GroupID, bound, account.ID)
 				}
 			}
 			// 账号槽位/等待计数需要在超时或断开时安全回收
@@ -549,6 +557,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					action := fs.HandleFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
 					switch action {
 					case FailoverContinue:
+						if h.gatewayService.ShouldClearStickyAccount(account, reqModel) {
+							stickyGuard.MarkAccountCleared(apiKey.GroupID, account.ID)
+						}
 						continue
 					case FailoverExhausted:
 						// Orange 特有：本组换号耗尽且最后一次错误属上游故障时切到分组链下一组并重置换号状态；无链时保持原错误返回。
@@ -598,6 +609,15 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 			}
 
+			stickyGuard.MarkServed()
+			if stickyGuard.ShouldRefreshOnSuccess(apiKey.GroupID, account.ID) {
+				bindCtx, cancelBind := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 5*time.Second)
+				replaceable := stickyGuard.ReplaceableAccountIDs(apiKey.GroupID, account.ID, nil)
+				if bindErr := h.gatewayService.BindStickySessionUnlessRebound(bindCtx, apiKey.GroupID, sessionKey, account.ID, replaceable); bindErr != nil {
+					reqLog.Warn("gateway.bind_sticky_session_failed", zap.Int64("account_id", account.ID), zap.Error(bindErr))
+				}
+				cancelBind()
+			}
 			// 捕获请求信息（用于异步记录，避免在 goroutine 中访问 gin.Context）
 			userAgent := c.GetHeader("User-Agent")
 			clientIP := ip.GetClientIP(c)
@@ -701,10 +721,13 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	// fs.FailedAccountIDs 会被退避重试重置，不能用作这个集合。
 	var attemptedAccountIDs []int64
 	upstreamServedSession := false
+	stickyGuard := newStickySessionRollbackGuard(h.gatewayService, sessionKey)
 	defer func() {
 		if upstreamServedSession {
+			stickyGuard.MarkServed()
 			return
 		}
+		stickyGuard.RollbackIfUnserved(c.Request.Context(), reqLog)
 		// 客户端可能已断开、请求 ctx 已取消，用独立 ctx 执行释放
 		for _, acc := range sessionSlotAccounts {
 			h.gatewayService.ReleaseAccountSession(context.Background(), acc, sessionKey)
@@ -801,6 +824,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 			}
 			account := selection.Account
+			stickyGuard.RecordSelection(schedAPIKey.GroupID, selection)
 			if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.anthropicSecurityAuditError) {
 				return
 			}
@@ -1002,8 +1026,11 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			// 等待路径保持既有 eager 绑定（无门时 helper 直接绑定）；调度器已
 			// 抢槽的直达路径无门时由选号内部绑定，这里只在门下补准入后绑定。
 			if selection.ProfitGateActive() || !selection.Acquired {
-				if err := h.gatewayService.BindStickySessionAfterProfitAdmission(admissionCtx, currentAPIKey.GroupID, sessionKey, account.ID); err != nil {
+				bound, err := h.gatewayService.BindStickySessionAfterProfitAdmissionStatus(admissionCtx, schedAPIKey.GroupID, sessionKey, account.ID)
+				if err != nil {
 					reqLog.Warn("gateway.bind_sticky_session_after_profit_admission_failed", zap.Int64("account_id", account.ID), zap.Error(err))
+				} else {
+					stickyGuard.RecordPostAdmissionBind(schedAPIKey.GroupID, bound, account.ID)
 				}
 			}
 			// 账号槽位/等待计数需要在超时或断开时安全回收
@@ -1294,6 +1321,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 						fallbackUsed = true
 						retryWithFallback = true
 						// 原分组账号已确定性失败（prompt too long），先释放其会话注册再走兜底分组
+						stickyGuard.ResetForFallbackGroup(c.Request.Context(), reqLog)
 						for _, acc := range sessionSlotAccounts {
 							h.gatewayService.ReleaseAccountSession(context.Background(), acc, sessionKey)
 						}
@@ -1313,6 +1341,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					action := fs.HandleFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
 					switch action {
 					case FailoverContinue:
+						if h.gatewayService.ShouldClearStickyAccount(account, schedReqModel) {
+							stickyGuard.MarkAccountCleared(schedAPIKey.GroupID, account.ID)
+						}
 						// 本次尝试已确定性失败，立即释放该账号的会话注册
 						h.gatewayService.ReleaseAccountSession(context.Background(), account, sessionKey)
 						delete(sessionSlotAccounts, account.ID)
@@ -1386,10 +1417,12 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					failedOverAccountIDs = append(failedOverAccountIDs, attemptedAccountID)
 				}
 			}
-			if sessionKey != "" && (sessionBoundAccountID == 0 || sessionBoundAccountID == account.ID) {
+			stickyGroupID := schedAPIKey.GroupID
+			failedOverAccountIDs = stickyGuard.ReplaceableAccountIDs(stickyGroupID, account.ID, failedOverAccountIDs)
+			if stickyGuard.ShouldRefreshOnSuccess(stickyGroupID, account.ID) {
 				// Forward has completed; finish the bounded write even if the client disconnects.
 				bindCtx, cancelBind := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 5*time.Second)
-				bindErr := h.gatewayService.BindStickySessionUnlessRebound(bindCtx, currentAPIKey.GroupID, sessionKey, account.ID, failedOverAccountIDs)
+				bindErr := h.gatewayService.BindStickySessionUnlessRebound(bindCtx, stickyGroupID, sessionKey, account.ID, failedOverAccountIDs)
 				cancelBind()
 				if bindErr != nil {
 					reqLog.Warn("gateway.bind_sticky_session_failed", zap.Int64("account_id", account.ID), zap.Int("failed_over_account_count", len(failedOverAccountIDs)), zap.Error(bindErr))
