@@ -89,6 +89,8 @@ func TestOrangeDowngradeHistoryAuthorization(t *testing.T) {
 	hidden, err := svc.History(ctx, filter)
 	require.NoError(t, err)
 	require.False(t, hidden.Visible)
+	require.Nil(t, hidden.RequestedStart)
+	require.Nil(t, hidden.RequestedEnd)
 	require.Empty(t, repo.ids)
 	store.values[OrangeSettingDowngradeTestVisibleEnabled] = "true"
 	svc.settings = &OrangeSettingsService{store: store, now: time.Now}
@@ -102,6 +104,8 @@ func TestOrangeDowngradeHistoryAuthorization(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []int64{7}, repo.ids)
 	require.Equal(t, repo.ids, history.GroupIDs)
+	require.Equal(t, &filter.Start, history.RequestedStart)
+	require.Equal(t, &filter.End, history.RequestedEnd)
 	require.Len(t, history.Checks, 1)
 	require.Len(t, history.Planned, 6)
 	raw, err := json.Marshal(history)

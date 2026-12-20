@@ -1,21 +1,23 @@
 <template>
   <AppLayout class="orange-channel-layout">
     <section class="channel-page flex h-full flex-col gap-4" :inert="!!selectedGroup">
-      <header class="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 class="text-xl font-black text-gray-900 dark:text-white">{{ t('nav.channelStatus') }}</h1>
-          <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-            <span class="h-2 w-2 rounded-full" :class="loading || !matrix ? 'bg-gray-400' : 'bg-emerald-500'" aria-hidden="true" />
-            <span v-if="matrix?.coverage.bucket_seconds && matrix.coverage.data_through">{{ t('orangeChannelCards.updated', { time: formatTime(matrix.coverage.data_through) }) }}</span>
-            <span v-else-if="loading">{{ t('common.loading') }}</span>
-            <span v-if="matrix">{{ t('orangeChannelCards.refresh', { seconds: refreshSeconds }) }}</span>
-            <span v-if="matrix?.coverage.bucket_seconds && !matrix.coverage.coverage_complete && !bootstrapActive" class="badge badge-warning">{{ t('channelMonitorV2.partialCoverage') }}</span>
-            <span v-if="bootstrapActive" class="badge badge-primary">{{ t('channelMonitorV2.bootstrap.progress', { percent: bootstrapPercent }) }}</span>
-          </p>
+      <header class="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5">
+        <h1 class="sr-only">{{ t('nav.channelStatus') }}</h1>
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <OrangeChannelRangeFilter v-model="range" />
+          <OrangeChannelSummary v-if="snapshot" :snapshot="snapshot" />
         </div>
         <button type="button" class="btn btn-secondary btn-icon" :aria-label="t('common.refresh')" :disabled="loading" @click="reload()">
           <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
         </button>
+        <p class="col-span-2 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+          <span class="h-2 w-2 rounded-full" :class="loading || !matrix ? 'bg-gray-400' : 'bg-emerald-500'" aria-hidden="true" />
+          <span v-if="matrix?.coverage.bucket_seconds && matrix.coverage.data_through">{{ t('orangeChannelCards.updated', { time: formatTime(matrix.coverage.data_through) }) }}</span>
+          <span v-else-if="loading">{{ t('common.loading') }}</span>
+          <span v-if="matrix">{{ t('orangeChannelCards.refresh', { seconds: refreshSeconds }) }}</span>
+          <span v-if="matrix?.coverage.bucket_seconds && !matrix.coverage.coverage_complete && !bootstrapActive" class="badge badge-warning">{{ t('channelMonitorV2.partialCoverage') }}</span>
+          <span v-if="bootstrapActive" class="badge badge-primary">{{ t('channelMonitorV2.bootstrap.progress', { percent: bootstrapPercent }) }}</span>
+        </p>
       </header>
 
       <div v-if="loading && !matrix" class="flex min-h-0 flex-1 items-center justify-center text-sm text-gray-500">{{ t('common.loading') }}</div>
@@ -38,7 +40,7 @@
 
       <footer class="flex shrink-0 flex-wrap items-center justify-between gap-x-5 gap-y-2 border-t border-gray-200 bg-white px-4 py-3 text-[11px] text-gray-600 shadow-[0_-5px_16px_rgba(23,53,75,0.05)] dark:border-dark-700 dark:bg-dark-800 dark:text-gray-300">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2" :aria-label="t('orangeChannelCards.legend')">
-          <span>{{ t('orangeChannelCards.bucketSize') }}</span>
+          <span>{{ t('orangeChannelCards.bucketSize.' + range) }}</span>
           <span v-for="(key, color) in legend" :key="key" class="inline-flex items-center gap-1.5">
             <i class="orange-status-color h-2 w-2 rounded-full" :class="'health-' + color" />{{ t('orangeChannelCards.' + key) }}
           </span>
@@ -63,7 +65,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { MonitorCoverage, MonitorMatrixResponse, MonitorMatrixRow, MonitorSnapshot } from '@/api/channelMonitorV2'
+import type { MonitorCoverage, MonitorMatrixResponse, MonitorMatrixRow, MonitorRange, MonitorSnapshot } from '@/api/channelMonitorV2'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -73,11 +75,14 @@ import { getOrangeCheckHistory, getOrangeGroupMatrix, getOrangeGroupModels, getO
 import OrangeDowngradeLegend from './OrangeDowngradeLegend.vue'
 import OrangeChannelGroupCard from './OrangeChannelGroupCard.vue'
 import OrangeChannelModelDetails from './OrangeChannelModelDetails.vue'
+import OrangeChannelRangeFilter from './OrangeChannelRangeFilter.vue'
+import OrangeChannelSummary from './OrangeChannelSummary.vue'
 
 const { t, locale } = useI18n()
 const authStore = useAuthStore()
 const appStore = useAppStore()
 const isAdmin = computed(() => authStore.isAdmin)
+const range = ref<MonitorRange>('90m')
 const matrix = ref<MonitorMatrixResponse | null>(null)
 const history = shallowRef<OrangeCheckHistory>()
 const snapshot = ref<MonitorSnapshot | null>(null)
@@ -119,8 +124,8 @@ async function reload() {
     if (id === sequence && !request.signal.aborted) history.value = data?.visible ? data : undefined
   })
   const results = await Promise.allSettled([
-    getOrangeGroupMatrix(isAdmin.value, request.signal),
-    getOrangeMonitorSnapshot(isAdmin.value, request.signal),
+    getOrangeGroupMatrix(isAdmin.value, range.value, request.signal),
+    getOrangeMonitorSnapshot(isAdmin.value, range.value, request.signal),
     getOrangeGroupMultipliers(isAdmin.value),
   ])
   if (id !== sequence || request.signal.aborted) return
@@ -128,7 +133,7 @@ async function reload() {
   if (results[0].status === 'rejected') {
     appStore.showError(extractApiErrorMessage(results[0].reason, t('channelMonitorV2.loadFailed')))
   }
-  if (results[1].status === 'fulfilled') snapshot.value = results[1].value
+  snapshot.value = results[1].status === 'fulfilled' ? results[1].value : null
   multipliers.value = results[2].status === 'fulfilled' ? results[2].value : new Map()
   const current = selectedGroup.value
   if (current) {
@@ -149,7 +154,7 @@ async function openModels(row: MonitorMatrixRow) {
   const signal = modelController.signal
   modelsLoading.value = true
   try {
-    const result = await getOrangeGroupModels(isAdmin.value, Number(row.group_id), signal)
+    const result = await getOrangeGroupModels(isAdmin.value, Number(row.group_id), range.value, signal)
     if (!signal.aborted && selectedGroup.value?.group_id === row.group_id) {
       modelRows.value = (result.items || []).filter(item => item.model && item.platform === row.platform && item.group_id === row.group_id)
       modelCoverage.value = result.coverage
@@ -168,7 +173,9 @@ function closeModels() {
   modelsLoading.value = false
 }
 
-watch([() => authStore.user?.id, isAdmin], () => {
+watch([() => authStore.user?.id, isAdmin, range], () => {
+  controller?.abort()
+  if (timer != null) window.clearInterval(timer)
   closeModels()
   matrix.value = null
   history.value = undefined

@@ -24,6 +24,16 @@ const check: OrangeCheck = {
 }
 
 describe('Orange quality checks', () => {
+  it('keeps the server check window independent of a long call range', () => {
+    const data = buildCheckTimeline({
+      ...history(15), requested_start: iso(0), requested_end: iso(90), checks: [check],
+    }, row, { ...coverage, requested_start: iso(-720), requested_end: iso(720) })
+    expect(data.from).toBe(Date.parse(iso(0)))
+    expect(data.to).toBe(Date.parse(iso(90)))
+    expect(data.slots).toHaveLength(6)
+    expect(data.status).toBe('passed')
+  })
+
   it.each([[5, 18], [10, 9], [15, 6], [30, 3]])('keeps empty slots on a %i minute plan', (minutes, count) => {
     const data = buildCheckTimeline(history(minutes), row, coverage)
     expect(data.slots).toHaveLength(count)

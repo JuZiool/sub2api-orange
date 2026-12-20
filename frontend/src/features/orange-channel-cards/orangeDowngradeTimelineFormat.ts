@@ -30,8 +30,9 @@ export function checkState(check: OrangeCheck, now: number): CheckState {
 }
 
 export function buildCheckTimeline(history: OrangeCheckHistory, row: MonitorMatrixRow, coverage: MonitorCoverage, now = Date.now()) {
-  const from = Date.parse(coverage.requested_start)
-  const to = coverage.requested_end ? Date.parse(coverage.requested_end) : from + 90 * 60_000
+  const from = Date.parse(history.requested_start ?? coverage.requested_start)
+  const end = history.requested_end ?? coverage.requested_end
+  const to = end ? Date.parse(end) : from + 90 * 60_000
   const inWindow = (at: string) => Date.parse(at) >= from && Date.parse(at) < to
   const configured = history.group_ids?.includes(Number(row.group_id))
   const checks = (history.checks ?? []).filter(check => configured && check.group_id === row.group_id &&

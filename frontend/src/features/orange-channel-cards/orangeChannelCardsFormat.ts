@@ -1,5 +1,6 @@
 import type { MonitorCoverage, MonitorMatrixBucket, MonitorMatrixRow } from '@/api/channelMonitorV2'
 import { formatMonitorMs } from '@/features/channel-monitor-v2/monitorFormat'
+import { channelRange } from './orangeChannelRanges'
 
 export type OrangeTimelineSlot = {
   start: string
@@ -9,14 +10,18 @@ export type OrangeTimelineSlot = {
   healthClass: string
 }
 
-const step = 300_000
-const WINDOW = 18 * step
+function timelineWindow(coverage: MonitorCoverage) {
+  const { seconds, slots } = channelRange(coverage.bucket_seconds)
+  const step = seconds * 1000
+  const requestedEnd = Date.parse(coverage.requested_end || '')
+  const end = Number.isFinite(requestedEnd) ? requestedEnd : Date.parse(coverage.requested_start) + slots * step
+  return { step, slots, end, start: end - slots * step }
+}
 
 export function buildOrangeTimeline(row: MonitorMatrixRow, coverage: MonitorCoverage): OrangeTimelineSlot[] {
-  const requestedEnd = Date.parse(coverage.requested_end || '')
-  const end = Number.isFinite(requestedEnd) ? requestedEnd : Date.parse(coverage.requested_start) + WINDOW
+  const { step, slots, start, end } = timelineWindow(coverage)
   if (!Number.isFinite(end)) return []
-  const starts = Array.from({ length: 18 }, (_, index) => end - WINDOW + index * step)
+  const starts = Array.from({ length: slots }, (_, index) => start + index * step)
   const buckets = new Map((row.buckets || []).map((bucket) => [Math.floor(Date.parse(bucket.bucket_start) / step) * step, bucket]))
   const coveredFrom = Date.parse(coverage.coverage_start)
   const dataThrough = Date.parse(coverage.data_through)
@@ -48,7 +53,8 @@ export function orangeHasSamples(row: MetricSource): boolean {
 
 export function rowStatus(row: MonitorMatrixRow, coverage: MonitorCoverage) {
   if (orangeHasSamples(row)) return row.health.overall
-  return coverage.coverage_complete || (Date.parse(coverage.data_through) >= Date.parse(coverage.requested_start) + WINDOW - step && Date.parse(coverage.coverage_start) <= Date.parse(coverage.requested_start))
+  const { start, end, step } = timelineWindow(coverage)
+  return coverage.coverage_complete || (Date.parse(coverage.data_through) >= end - step && Date.parse(coverage.coverage_start) <= start)
     ? 'noTraffic' : 'coverage'
 }
 

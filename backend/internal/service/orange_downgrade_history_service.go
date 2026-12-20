@@ -134,6 +134,8 @@ func (s *OrangeDowngradeTestService) History(ctx context.Context, filter Channel
 		return out, err
 	}
 	out.Visible = true
+	// 调用统计可切换长周期，检测时间轴单独沿用服务端的 90 分钟窗口。
+	out.RequestedStart, out.RequestedEnd = &filter.Start, &filter.End
 	for _, id := range cfg.GroupIDs {
 		if !filter.RestrictGroups || slices.Contains(filter.AllowedGroupIDs, id) {
 			out.GroupIDs = append(out.GroupIDs, id)

@@ -6,7 +6,7 @@
           <ProviderIcon :provider="group.platform" :size="24" />
           <div class="min-w-0 flex-1">
             <h2 class="truncate text-base font-bold text-gray-900 dark:text-white">{{ group.group_name || t('orangeChannelCards.unnamedGroup') }}</h2>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('orangeChannelCards.modelWindow') }} · {{ updatedAt }} · {{ t('orangeChannelCards.' + rowStatus(group, coverage)) }}</p>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('orangeChannelCards.windows.' + channelRange(coverage.bucket_seconds).range) }} · {{ updatedAt }} · {{ t('orangeChannelCards.' + rowStatus(group, coverage)) }}</p>
           </div>
           <button ref="closeButton" type="button" class="btn btn-ghost btn-icon" :aria-label="t('common.close')" @click="$emit('close')">×</button>
         </header>
@@ -50,6 +50,7 @@ import OrangeChannelTimeline from './OrangeChannelTimeline.vue'
 import OrangeDowngradeTimeline from './OrangeDowngradeTimeline.vue'
 import type { OrangeCheckHistory } from './api/orange'
 import { metricsFor, rowStatus } from './orangeChannelCardsFormat'
+import { channelRange } from './orangeChannelRanges'
 
 const props = defineProps<{ group: MonitorMatrixRow; rows: MonitorMatrixRow[]; coverage: MonitorCoverage; loading: boolean; history?: OrangeCheckHistory }>()
 const emit = defineEmits<{ close: [] }>()

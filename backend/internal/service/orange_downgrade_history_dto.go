@@ -17,9 +17,11 @@ type OrangeDowngradeCheck struct {
 }
 
 type OrangeDowngradeHistory struct {
-	Visible   bool                   `json:"visible"`
-	Scheduled bool                   `json:"scheduled"`
-	GroupIDs  []int64                `json:"group_ids,omitempty"`
-	Planned   []time.Time            `json:"planned,omitempty"`
-	Checks    []OrangeDowngradeCheck `json:"checks,omitempty"`
+	RequestedStart *time.Time             `json:"requested_start,omitempty"`
+	RequestedEnd   *time.Time             `json:"requested_end,omitempty"`
+	Visible        bool                   `json:"visible"`
+	Scheduled      bool                   `json:"scheduled"`
+	GroupIDs       []int64                `json:"group_ids,omitempty"`
+	Planned        []time.Time            `json:"planned,omitempty"`
+	Checks         []OrangeDowngradeCheck `json:"checks,omitempty"`
 }

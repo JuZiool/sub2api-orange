@@ -2,9 +2,11 @@ import * as monitorV2 from '@/api/channelMonitorV2'
 import { groupsAPI } from '@/api/admin/groups'
 import { getAvailable } from '@/api/groups'
 import { apiClient } from '@/api/client'
-import type { MonitorFilter } from '@/api/channelMonitorV2'
+import type { MonitorFilter, MonitorRange } from '@/api/channelMonitorV2'
 
-const baseFilter: MonitorFilter = { range: '90m', platforms: [], groupIds: [], models: [] }
+function monitorFilter(range: MonitorRange, groupIds: number[] = []): MonitorFilter {
+  return { range, platforms: [], groupIds, models: [] }
+}
 
 export interface OrangeCheck {
   group_id: number
@@ -20,6 +22,8 @@ export interface OrangeCheck {
 }
 
 export interface OrangeCheckHistory {
+  requested_start?: string
+  requested_end?: string
   visible: boolean
   scheduled: boolean
   group_ids?: number[]
@@ -33,13 +37,12 @@ export async function getOrangeCheckHistory(admin: boolean, signal: AbortSignal)
   return data
 }
 
-export function getOrangeGroupMatrix(admin: boolean, signal?: AbortSignal) {
-  return monitorV2.getMatrix(baseFilter, 'platform_group', admin, signal)
+export function getOrangeGroupMatrix(admin: boolean, range: MonitorRange, signal?: AbortSignal) {
+  return monitorV2.getMatrix(monitorFilter(range), 'platform_group', admin, signal)
 }
 
-export function getOrangeGroupModels(admin: boolean, groupId: number, signal?: AbortSignal) {
-  const filter = { ...baseFilter, groupIds: [groupId] }
-  return monitorV2.getMatrix(filter, 'platform_group_model', admin, signal)
+export function getOrangeGroupModels(admin: boolean, groupId: number, range: MonitorRange, signal?: AbortSignal) {
+  return monitorV2.getMatrix(monitorFilter(range, [groupId]), 'platform_group_model', admin, signal)
 }
 
 export async function getOrangeGroupMultipliers(admin: boolean): Promise<Map<number, number>> {
@@ -47,6 +50,6 @@ export async function getOrangeGroupMultipliers(admin: boolean): Promise<Map<num
   return new Map(groups.map((group) => [group.id, group.rate_multiplier]))
 }
 
-export function getOrangeMonitorSnapshot(admin: boolean, signal?: AbortSignal) {
-  return monitorV2.getSnapshot(baseFilter, admin, signal)
+export function getOrangeMonitorSnapshot(admin: boolean, range: MonitorRange, signal?: AbortSignal) {
+  return monitorV2.getSnapshot(monitorFilter(range), admin, signal)
 }

@@ -1,9 +1,9 @@
 <template>
   <section class="mt-3">
     <div class="mb-2 flex items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
-      <span>{{ t('orangeChannelCards.recentCalls') }}</span>
+      <span>{{ t('orangeChannelCards.recentCalls', { window: windowLabel }) }}</span>
     </div>
-    <div class="grid grid-cols-[repeat(18,minmax(0,1fr))] gap-1" role="group" :aria-label="t('orangeChannelCards.timelineLabel', { group: name })">
+    <div class="grid grid-flow-col auto-cols-fr" :class="slots.length > 18 ? 'gap-0.5' : 'gap-1'" role="group" :aria-label="t('orangeChannelCards.timelineLabel', { group: name, window: windowLabel })">
       <button
         v-for="(slot, index) in slots"
         :key="slot.start"
@@ -20,9 +20,9 @@
       />
     </div>
     <div class="mt-1 flex justify-between text-[10px] text-gray-400">
-      <span>{{ timeLabel(slots[0]?.start) }}</span>
-      <span>{{ timeLabel(slots[9]?.start) }}</span>
-      <span>{{ timeLabel(slots[17]?.end) }}</span>
+      <span>{{ axisLabel(slots[0]?.start) }}</span>
+      <span>{{ axisLabel(slots[slots.length / 2]?.start) }}</span>
+      <span>{{ axisLabel(slots[slots.length - 1]?.end) }}</span>
     </div>
     <OrangeChannelSlotTooltip
       v-if="current && selected"
@@ -43,9 +43,12 @@ import type { MonitorCoverage, MonitorMatrixRow } from '@/api/channelMonitorV2'
 import { buildOrangeTimeline, metricsFor, type OrangeTimelineSlot } from './orangeChannelCardsFormat'
 import OrangeChannelSlotTooltip from './OrangeChannelSlotTooltip.vue'
 import { useOrangeTimelineTooltip } from './useOrangeTimelineTooltip'
+import { channelRange } from './orangeChannelRanges'
 
 const props = defineProps<{ row: MonitorMatrixRow; coverage: MonitorCoverage }>()
 const { t, locale } = useI18n()
+const range = computed(() => channelRange(props.coverage.bucket_seconds).range)
+const windowLabel = computed(() => t('orangeChannelCards.windows.' + range.value))
 const slots = computed(() => buildOrangeTimeline(props.row, props.coverage))
 const { current, selected, enter, leave, open, click, blur, close } = useOrangeTimelineTooltip(slots)
 const name = computed(() => props.row.model === '__other__' ? t('channelMonitorV2.otherModels')
@@ -53,6 +56,12 @@ const name = computed(() => props.row.model === '__other__' ? t('channelMonitorV
 const time = computed(() => new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit' }))
 const date = computed(() => new Intl.DateTimeFormat(locale.value, { month: '2-digit', day: '2-digit' }))
 const labels = computed(() => slots.value.map(slotLabel))
+
+function axisLabel(value?: string) {
+  if (!value || range.value === '90m') return timeLabel(value)
+  const day = date.value.format(new Date(value))
+  return range.value === '30d' ? day : day + ' ' + timeLabel(value)
+}
 
 function timeLabel(value?: string) {
   return value ? time.value.format(new Date(value)) : '—'
