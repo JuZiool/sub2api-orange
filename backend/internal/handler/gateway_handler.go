@@ -1475,6 +1475,11 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 		return
 	}
 
+	// Orange 特有：聚合密钥逐组过滤后合并，普通密钥继续上游单组流程。
+	if merged, ok := h.orangeAggregateModels(ctx, apiKey, platform, c.GetHeader(orangeCanvasHeader) == "1"); ok {
+		writeModelsList(c, platform, merged)
+		return
+	}
 	filter := h.gatewayService.ChannelModelFilter(ctx, groupID)
 	if platform == service.PlatformComposite {
 		models := h.compositeAvailableModels(c.Request.Context(), groupID, "", true)
@@ -1490,13 +1495,6 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 
 	// Get available models from account configurations for the selected group platform.
 	availableModels := h.gatewayService.GetAvailableModels(c.Request.Context(), groupID, platform)
-	// Orange 特有：聚合密钥合并链上各分组的模型目录（各分组已套自己的白名单与生图策略），
-	// 因此这里不再套用链首白名单，也不再只按链首分组展开默认列表。
-	// Orange 特有：画布目录只合并允许生图的分组，普通模型目录不变。
-	if merged, ok := h.orangeAggregateModels(c.Request.Context(), apiKey, platform, c.GetHeader(orangeCanvasHeader) == "1"); ok {
-		writeModelsList(c, platform, merged)
-		return
-	}
 	if platform == service.PlatformAnthropic {
 		var group *service.Group
 		if apiKey != nil {

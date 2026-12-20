@@ -6,7 +6,7 @@
 //
 // 合并规则（与 service/orange_api_key_group_model_policy.go 的判定同源）：
 //   - 按 priority 升序（链首在前），保持首次出现位置；
-//   - 每个分组先套自己的口径：账号映射/默认列表 → 分组模型白名单 → 生图策略；
+//   - 每组独立应用账号映射、默认目录、白名单、渠道限制及生图策略；
 //   - 最后整体按模型名（小写）去重；
 //   - 合并结果不再套链首白名单（否则链首白名单会重新抹掉其它分组的模型）。
 //
@@ -50,7 +50,12 @@ func (h *GatewayHandler) orangeAggregateModels(ctx context.Context, apiKey *serv
 		if group.Platform != "" {
 			groupPlatform = group.Platform
 		}
-		available := h.gatewayService.GetAvailableModels(ctx, &group.ID, groupPlatform)
+		var available []string
+		if groupPlatform == service.PlatformComposite {
+			available = h.compositeAvailableModels(ctx, &group.ID, "", true)
+		} else {
+			available = h.gatewayService.GetAvailableModels(ctx, &group.ID, groupPlatform)
+		}
 		source := modelListingSource(groupPlatform, available, defaultModelIDsForPlatform(groupPlatform))
 		if groupPlatform == service.PlatformAnthropic {
 			source = h.gatewayService.ExpandAnthropicLongContextModels(ctx, group, source)
@@ -58,7 +63,7 @@ func (h *GatewayHandler) orangeAggregateModels(ctx context.Context, apiKey *serv
 		if group.ModelAllowlistEnabled() {
 			source = group.ModelAllowlist.FilterForListing(source)
 		}
-		for _, model := range source {
+		for _, model := range h.gatewayService.ChannelModelFilter(ctx, &group.ID).FilterIDs(source) {
 			model = strings.TrimSpace(model)
 			if model == "" {
 				continue
@@ -75,9 +80,7 @@ func (h *GatewayHandler) orangeAggregateModels(ctx context.Context, apiKey *serv
 			merged = append(merged, model)
 		}
 	}
-	if len(merged) == 0 && !canvas {
-		return nil, false
-	}
+	// 有效链过滤后可以为空，不能再回退到默认目录。
 	return merged, true
 }
 
@@ -101,6 +104,7 @@ func (h *GatewayHandler) orangeAggregateCodexModelIDs(ctx context.Context, apiKe
 		}
 		modelIDs := h.codexModelIDsForGroup(ctx, group, platformOverride)
 		modelIDs = service.OrangeCodexModelIDsForGroup(modelIDs, group)
+		modelIDs = h.gatewayService.CodexChannelModelFilter(ctx, &group.ID).FilterIDs(modelIDs)
 		for _, modelID := range modelIDs {
 			modelID = strings.TrimSpace(modelID)
 			if modelID == "" {
@@ -114,10 +118,15 @@ func (h *GatewayHandler) orangeAggregateCodexModelIDs(ctx context.Context, apiKe
 			merged = append(merged, modelID)
 		}
 	}
-	if len(merged) == 0 {
-		return nil, false
-	}
 	return merged, true
+}
+
+// orangeHeadCatalogETag 让聚合请求先拿到链首正文，全部分组过滤合并后再判断 304。
+func orangeHeadCatalogETag(apiKey *service.APIKey, etag string) string {
+	if etag != "" && len(service.OrangeChainGroups(apiKey)) > 1 {
+		return ""
+	}
+	return etag
 }
 
 // orangeAggregateGeminiModels 合并链上各分组的 Gemini models 目录（含生图模型）。

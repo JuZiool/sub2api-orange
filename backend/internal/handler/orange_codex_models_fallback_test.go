@@ -36,6 +36,11 @@ func (r orangeCodexFallbackAccountRepo) ListModelAvailabilityCandidates(ctx cont
 
 func newOrangeCodexFallbackHandler(t *testing.T) (*OpenAIGatewayHandler, *service.APIKey, *codexModelsFailoverHTTPUpstream) {
 	t.Helper()
+	return newOrangeCodexCatalogHandler(t, false)
+}
+
+func newOrangeCodexCatalogHandler(t *testing.T, configured bool) (*OpenAIGatewayHandler, *service.APIKey, *codexModelsFailoverHTTPUpstream) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	head := orangeChainTestGroup(9400, service.PlatformOpenAI)
 	tail := orangeChainTestGroup(9401, service.PlatformOpenAI)
@@ -43,6 +48,9 @@ func newOrangeCodexFallbackHandler(t *testing.T) (*OpenAIGatewayHandler, *servic
 		ID: 1, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey,
 		Status: service.StatusActive, Schedulable: true, Concurrency: 1,
 		Credentials: map[string]any{"api_key": "sk-head", "base_url": "https://head.example/v1"},
+	}
+	if configured {
+		headAccount.Credentials["model_mapping"] = map[string]any{"orange-head": "gpt-5.6"}
 	}
 	tailAccount := service.Account{
 		ID: 2, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey,
@@ -110,6 +118,25 @@ func TestOrangeCodexFallbackHeadETagDoesNotHideTailModels(t *testing.T) {
 	require.Contains(t, codexHandlerManifestSlugs(t, chain), "orange-tail-only")
 	require.NotEqual(t, headETag, chain.Header().Get("ETag"))
 	require.Equal(t, service.CodexModelsManifestETag(chain.Body.Bytes()), chain.Header().Get("ETag"))
+}
+
+func TestOrangeConfiguredCodexChecksETagAfterMergingTail(t *testing.T) {
+	h, key, upstream := newOrangeCodexCatalogHandler(t, true)
+	tail := key.Groups[1].Group
+	tail.ModelAllowlist = service.GroupModelAllowlist{Enabled: true, Models: []string{"other"}}
+	initial := performOrangeCodexFallbackRequest(t, h, key, "")
+	require.Equal(t, http.StatusOK, initial.Code)
+	require.Equal(t, []string{"orange-head"}, codexHandlerManifestSlugs(t, initial))
+	tag := initial.Header().Get("ETag")
+	require.NotEmpty(t, tag)
+	require.Equal(t, http.StatusNotModified, performOrangeCodexFallbackRequest(t, h, key, tag).Code)
+	tail.ModelAllowlist = service.GroupModelAllowlist{}
+	updated := performOrangeCodexFallbackRequest(t, h, key, tag)
+	require.Equal(t, http.StatusOK, updated.Code)
+	require.Contains(t, codexHandlerManifestSlugs(t, updated), "orange-tail-only")
+	require.NotEqual(t, tag, updated.Header().Get("ETag"))
+	require.Equal(t, http.StatusNotModified, performOrangeCodexFallbackRequest(t, h, key, updated.Header().Get("ETag")).Code)
+	require.Empty(t, upstream.calls())
 }
 
 func TestOrangeCodexFallbackPlainKeyPreservesUpstreamConditionalResponse(t *testing.T) {

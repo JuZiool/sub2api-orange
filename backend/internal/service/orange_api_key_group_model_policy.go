@@ -228,7 +228,7 @@ func orangePreselectChainGroupForModel(ctx context.Context, groupID *int64, requ
 // OrangeMergeAggregatedModelEntries 把链上"链首之外"各分组的模型条目并入上游目录。
 //
 // codex=true 处理 Codex 清单（models[].slug），false 处理 /v1/models（data[].id）。
-// 只读账号映射与分组白名单，向目录追加当前缺失的条目；形状无法识别时保持上游原样。
+// 按后续组自己的白名单与渠道限制追加条目，形状无法识别时保持上游原样。
 // 返回 nil 表示"没有可并入的内容"或"不是链路密钥"，调用方无需区分。
 func (s *OpenAIGatewayService) OrangeMergeAggregatedModelEntries(
 	ctx context.Context,
@@ -291,6 +291,7 @@ func (s *OpenAIGatewayService) OrangeMergeAggregatedModelEntries(
 		if group.ModelAllowlistEnabled() {
 			modelIDs = group.ModelAllowlist.FilterForListing(modelIDs)
 		}
+		modelIDs = s.channelService.modelListingFilter(ctx, group.ID).FilterIDs(modelIDs)
 		for _, modelID := range modelIDs {
 			modelID = strings.TrimSpace(modelID)
 			if modelID == "" || strings.Contains(modelID, "*") {
@@ -312,6 +313,11 @@ func (s *OpenAIGatewayService) OrangeMergeAggregatedModelEntries(
 		}
 	}
 	if len(appended) == 0 {
+		// 聚合请求推迟到全链过滤结束才判断 304，即使只剩链首也要校验。
+		if codexModelsManifestETagMatches(ifNoneMatch, response.ETag) {
+			response.Body = nil
+			response.NotModified = true
+		}
 		return nil
 	}
 

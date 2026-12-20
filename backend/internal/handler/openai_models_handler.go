@@ -26,7 +26,8 @@ func (h *GatewayHandler) pinnedOpenAIModels(c *gin.Context, apiKey *service.APIK
 		etag = "" // A collection ETag cannot validate a single-model representation.
 	}
 	response, account, err := h.openAIGatewayService.FetchPinnedOpenAIModelsList(
-		c.Request.Context(), group, h.maxAccountSwitches, etag,
+		// Orange 特有：聚合目录须校验最终 ETag，普通密钥不变。
+		c.Request.Context(), group, h.maxAccountSwitches, orangeHeadCatalogETag(apiKey, etag),
 	)
 	if c.Request.Context().Err() != nil {
 		return
