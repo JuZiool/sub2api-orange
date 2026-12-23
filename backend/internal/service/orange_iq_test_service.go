@@ -288,7 +288,10 @@ func RunOrangeIQTest(parent context.Context, tests *AccountTestService, concurre
 		result.ErrorCode, result.ErrorMessage = orangeIQStatusError(upstreamStatus)
 		return result, nil
 	}
-	if testErr != nil || eventError != "" {
+	// Orange 特有：账号测试将无文本视为失败。判题仍按原始响应区分拒答、截断和空回答。
+	noText := strings.TrimSpace(answer) == "" && eventError == testErrString(testErr) &&
+		(eventError == "Responses test finished without text output" || eventError == "Chat Completions test finished without text output")
+	if !noText && (testErr != nil || eventError != "") {
 		result.ErrorCode, result.ErrorMessage = orangeIQExecutionError(testErr, eventError)
 		return result, nil
 	}
@@ -308,7 +311,7 @@ func RunOrangeIQTest(parent context.Context, tests *AccountTestService, concurre
 			return result, nil
 		}
 	}
-	if !eventComplete || !completion.complete {
+	if (!eventComplete && !noText) || !completion.complete {
 		result.ErrorCode, result.ErrorMessage = "incomplete_response", "未观察到可靠的上游完整结束标记，无法判题。"
 		if completion.truncated {
 			result.ErrorCode, result.ErrorMessage = "truncated", "上游输出达到长度限制，无法判题。"

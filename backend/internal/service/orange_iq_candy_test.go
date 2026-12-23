@@ -92,6 +92,10 @@ func TestOrangeCandyProbe(t *testing.T) {
 		{"truncated", orangeCandyPrompt, "21", truncated, 200, "unknown", "truncated"},
 		{"no status", orangeCandyPrompt, "21", `{"type":"response.completed","response":{}}`, 200, "unknown", "incomplete_response"},
 		{"empty", orangeCandyPrompt, "", done, 200, "unknown", "empty_answer"},
+		{"blank", orangeCandyPrompt, "   ", done, 200, "unknown", "empty_answer"},
+		{"empty truncated", orangeCandyPrompt, "", truncated, 200, "unknown", "truncated"},
+		{"empty without status", orangeCandyPrompt, "", `{"type":"response.completed","response":{}}`, 200, "unknown", "incomplete_response"},
+		{"refusal", orangeCandyPrompt, "", `{"type":"response.completed","response":{"status":"completed","output":[{"content":[{"type":"refusal"}]}]}}`, 200, "unknown", "refused"},
 		{"unavailable", orangeCandyPrompt, "", done, 503, "unknown", "upstream_error"},
 		{"custom unchanged", "自定义题", "21或22", truncated, 200, "correct", "answer_detected_in_incomplete_response"},
 	} {
