@@ -14,6 +14,11 @@ const app = reactive({
 })
 
 vi.mock('@/stores/app', () => ({ useAppStore: () => app }))
+// Orange 特有：隔离开关请求，未配置开关时保留上游渠道导航。
+vi.mock('@/stores/orangeFeatures', () => ({
+  ORANGE_FEATURE_KEYS: { tokenRankingEnabled: 'ranking', canvasEnabled: 'canvas', downgradeTestVisibleEnabled: 'detection' },
+  useOrangeFeaturesStore: () => ({ ensureLoaded: vi.fn(), isEnabled: () => true })
+}))
 vi.mock('@/stores', () => ({
   useAppStore: () => app,
   useAuthStore: () => auth,
@@ -74,6 +79,9 @@ describe('channel navigation', () => {
   it('keeps one copy of each link in the full admin sidebar', () => {
     auth.isSimpleMode = false
     const links = renderLinks()
+    for (const path of ['/token-ranking', '/canvas', '/degradation-test', '/admin/fee-calculator', '/admin/degradation-test']) {
+      expect(links().filter((link) => link === path)).toHaveLength(1)
+    }
     for (const path of ['/available-channels', '/monitor', '/admin/channels/monitor', '/admin/channels/pricing']) {
       expect(links().filter((link) => link === path)).toHaveLength(1)
     }
