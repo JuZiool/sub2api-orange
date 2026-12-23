@@ -395,10 +395,10 @@ func TestOllamaProbeCallback_StaleLongDoesNotOverrideNewShort(t *testing.T) {
 	require.Equal(t, 1, scheduler.count())
 
 	// An admin / newer policy re-arms the account to a fresh SHORT cooldown.
-	// Orange 特有：连续读时钟可能同值，显式构造更新的短冷却，仅影响测试。
+	// Two consecutive clock reads can be equal, so derive a distinct CAS value.
 	previous := repo.currentReset(acct.ID)
 	require.NotNil(t, previous)
-	newShort := previous.Add(time.Millisecond)
+	newShort := previous.Add(time.Second)
 	repo.mutate(acct.ID, func(a *Account) { a.RateLimitResetAt = ollama429TimePtr(newShort) })
 
 	// The old async result reports a long 7d reset; it must not override.

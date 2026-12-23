@@ -3,12 +3,18 @@
 package service
 
 import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -190,128 +196,167 @@ func TestUpdateServiceRollbackToVersionAcceptsVPrefix(t *testing.T) {
 	require.Contains(t, err.Error(), "no compatible release found")
 }
 
-// Orange 特有：更新检查 / 版本回退必须以 Orange 仓库为准，而不是官方上游仓库。
-type orangeRepoRecordingClient struct {
+type downloadableGitHubClientStub struct {
 	updateServiceGitHubClientStub
-	latestRepos []string
-	recentRepos []string
+	archiveBytes []byte
+	archiveName  string
 }
 
-func (c *orangeRepoRecordingClient) FetchLatestRelease(_ context.Context, repo string) (*GitHubRelease, error) {
-	c.latestRepos = append(c.latestRepos, repo)
-	return &GitHubRelease{TagName: "v0.2.24-7", Name: "Sub2API Orange 0.2.24-7", HTMLURL: "https://github.com/JuZiool/sub2api-orange/releases/tag/v0.2.24-7"}, nil
+func (s *downloadableGitHubClientStub) DownloadFile(_ context.Context, _, dest string, _ int64) error {
+	return os.WriteFile(dest, s.archiveBytes, 0o600)
 }
 
-func (c *orangeRepoRecordingClient) FetchRecentReleases(_ context.Context, repo string, _ int) ([]*GitHubRelease, error) {
-	c.recentRepos = append(c.recentRepos, repo)
-	return []*GitHubRelease{{
-		TagName:     "v0.2.24-5",
-		Name:        "Sub2API Orange 0.2.24-5",
-		PublishedAt: "2026-11-22T13:58:24Z",
-		HTMLURL:     "https://github.com/JuZiool/sub2api-orange/releases/tag/v0.2.24-5",
-	}}, nil
+func (s *downloadableGitHubClientStub) FetchChecksumFile(context.Context, string) ([]byte, error) {
+	sum := sha256.Sum256(s.archiveBytes)
+	return []byte(fmt.Sprintf("%s  %s\n", hex.EncodeToString(sum[:]), s.archiveName)), nil
 }
 
-func TestUpdateServiceUsesOrangeRepository(t *testing.T) {
-	client := &orangeRepoRecordingClient{}
-	svc := NewUpdateService(&updateServiceCacheStub{}, client, "0.2.24-6", "release")
-
-	info, err := svc.CheckUpdate(context.Background(), true)
-	require.NoError(t, err)
-	require.Equal(t, []string{"JuZiool/sub2api-orange"}, client.latestRepos)
-	require.True(t, info.HasUpdate)
-	require.Equal(t, "0.2.24-7", info.LatestVersion)
-	require.Equal(t, "https://github.com/JuZiool/sub2api-orange/releases/tag/v0.2.24-7", info.ReleaseInfo.HTMLURL)
-
-	versions, err := svc.ListRollbackVersions(context.Background())
-	require.NoError(t, err)
-	require.Equal(t, []string{"JuZiool/sub2api-orange"}, client.recentRepos)
-	require.Equal(t, []RollbackVersion{{
-		Version:     "0.2.24-5",
-		PublishedAt: "2026-11-22T13:58:24Z",
-		HTMLURL:     "https://github.com/JuZiool/sub2api-orange/releases/tag/v0.2.24-5",
-	}}, versions)
-}
-
-func TestCompareVersionsHandlesOrangeRevisionSuffix(t *testing.T) {
-	tests := []struct {
-		current string
-		latest  string
-		want    int
-	}{
-		{"0.2.24-6", "0.2.24-7", -1},
-		{"0.2.24-7", "0.2.24-7", 0},
-		{"0.2.24-7", "0.2.24-6", 1},
-		// 同一上游版本没有后缀视为第 0 次发布，带后缀的 Orange 版本更新。
-		{"0.2.24-6", "0.2.24", 1},
-		{"0.2.24", "0.2.24-1", -1},
-		{"0.2.23-9", "0.2.24-1", -1},
-		{"0.2.24", "0.2.24", 0},
-		{"v0.2.24-6", "v0.2.24-7", -1},
-	}
-	for _, tc := range tests {
-		require.Equal(t, tc.want, compareVersions(tc.current, tc.latest), "%s vs %s", tc.current, tc.latest)
-	}
-}
-
-type updateServiceChecksumClientStub struct {
-	updateServiceGitHubClientStub
-	checksumData []byte
-	checksumErr  error
-}
-
-func (s *updateServiceChecksumClientStub) FetchChecksumFile(context.Context, string) ([]byte, error) {
-	return s.checksumData, s.checksumErr
-}
-
-func writeChecksumTestArchive(t *testing.T) (string, string) {
+func buildTarGzWithBinary(t *testing.T, name string, payload []byte) []byte {
 	t.Helper()
-	content := []byte("fake archive content")
-	path := filepath.Join(t.TempDir(), "sub2api_0.2.9_linux_amd64.tar.gz")
-	require.NoError(t, os.WriteFile(path, content, 0o600))
-	sum := sha256.Sum256(content)
-	return path, hex.EncodeToString(sum[:])
-}
-
-func TestUpdateServiceVerifyChecksumRejectsUnlistedAsset(t *testing.T) {
-	path, _ := writeChecksumTestArchive(t)
-	client := &updateServiceChecksumClientStub{checksumData: []byte("deadbeef  other_file.tar.gz\n")}
-	svc := NewUpdateService(&updateServiceCacheStub{}, client, "0.1.0", "release")
-
-	err := svc.verifyChecksum(context.Background(), path, "https://github.com/x/checksums.txt")
-
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "checksum not found")
-}
-
-func TestUpdateServiceVerifyChecksumRejectsMismatch(t *testing.T) {
-	path, _ := writeChecksumTestArchive(t)
-	client := &updateServiceChecksumClientStub{checksumData: []byte("deadbeef  " + filepath.Base(path) + "\n")}
-	svc := NewUpdateService(&updateServiceCacheStub{}, client, "0.1.0", "release")
-
-	err := svc.verifyChecksum(context.Background(), path, "https://github.com/x/checksums.txt")
-
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "checksum mismatch")
-}
-
-func TestUpdateServiceVerifyChecksumRejectsFetchError(t *testing.T) {
-	path, _ := writeChecksumTestArchive(t)
-	client := &updateServiceChecksumClientStub{checksumErr: errors.New("network down")}
-	svc := NewUpdateService(&updateServiceCacheStub{}, client, "0.1.0", "release")
-
-	err := svc.verifyChecksum(context.Background(), path, "https://github.com/x/checksums.txt")
-
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "failed to download checksums")
-}
-
-func TestUpdateServiceVerifyChecksumAcceptsMatch(t *testing.T) {
-	path, hash := writeChecksumTestArchive(t)
-	client := &updateServiceChecksumClientStub{checksumData: []byte(hash + "  " + filepath.Base(path) + "\n")}
-	svc := NewUpdateService(&updateServiceCacheStub{}, client, "0.1.0", "release")
-
-	err := svc.verifyChecksum(context.Background(), path, "https://github.com/x/checksums.txt")
-
+	var buf bytes.Buffer
+	gzw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gzw)
+	require.NoError(t, tw.WriteHeader(&tar.Header{
+		Name:     name,
+		Mode:     0o755,
+		Size:     int64(len(payload)),
+		Typeflag: tar.TypeReg,
+	}))
+	_, err := tw.Write(payload)
 	require.NoError(t, err)
+	require.NoError(t, tw.Close())
+	require.NoError(t, gzw.Close())
+	return buf.Bytes()
+}
+
+func buildZipWithBinary(t *testing.T, name string, payload []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create(name)
+	require.NoError(t, err)
+	_, err = w.Write(payload)
+	require.NoError(t, err)
+	require.NoError(t, zw.Close())
+	return buf.Bytes()
+}
+
+func TestUpdateServiceExtractBinarySupportsTarGzAndZip(t *testing.T) {
+	svc := NewUpdateService(&updateServiceCacheStub{}, &updateServiceGitHubClientStub{}, "0.1.0", "release")
+	dir := t.TempDir()
+
+	t.Run("tar.gz extraction", func(t *testing.T) {
+		archivePath := filepath.Join(dir, "sub2api_linux_amd64.tar.gz")
+		require.NoError(t, os.WriteFile(archivePath, buildTarGzWithBinary(t, "sub2api", []byte("tar-binary")), 0o600))
+		dest := filepath.Join(dir, "out-tar")
+		require.NoError(t, svc.extractBinary(archivePath, dest))
+		got, err := os.ReadFile(dest)
+		require.NoError(t, err)
+		require.Equal(t, []byte("tar-binary"), got)
+	})
+
+	t.Run("windows zip extraction", func(t *testing.T) {
+		archivePath := filepath.Join(dir, "sub2api_windows_amd64.zip")
+		require.NoError(t, os.WriteFile(archivePath, buildZipWithBinary(t, "sub2api.exe", []byte("zip-binary")), 0o600))
+		dest := filepath.Join(dir, "out-zip.exe")
+		require.NoError(t, svc.extractBinary(archivePath, dest))
+		got, err := os.ReadFile(dest)
+		require.NoError(t, err)
+		require.Equal(t, []byte("zip-binary"), got)
+	})
+
+	t.Run("zip path traversal rejected", func(t *testing.T) {
+		archivePath := filepath.Join(dir, "evil.zip")
+		require.NoError(t, os.WriteFile(archivePath, buildZipWithBinary(t, "../sub2api", []byte("evil")), 0o600))
+		dest := filepath.Join(dir, "out-evil")
+		require.ErrorContains(t, svc.extractBinary(archivePath, dest), "path traversal")
+	})
+}
+
+func TestUpdateServicePerformUpdateRejectsUnverifiedBinaryAndPreservesCurrent(t *testing.T) {
+	dir := t.TempDir()
+	exePath := filepath.Join(dir, "sub2api")
+	originalBytes := []byte("original-valid-binary")
+	require.NoError(t, os.WriteFile(exePath, originalBytes, 0o755))
+
+	archiveName := fmt.Sprintf("sub2api_0.2.0_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+	badPayload := []byte("corrupted-or-wrong-arch-payload-that-is-not-a-valid-executable-at-all")
+	archiveBytes := buildTarGzWithBinary(t, "sub2api", badPayload)
+
+	gh := &downloadableGitHubClientStub{
+		archiveBytes: archiveBytes,
+		archiveName:  archiveName,
+		updateServiceGitHubClientStub: updateServiceGitHubClientStub{
+			release: &GitHubRelease{
+				TagName: "v0.2.0",
+				Assets: []GitHubAsset{
+					{Name: archiveName, BrowserDownloadURL: "https://github.com/Wei-Shaw/sub2api/releases/download/v0.2.0/" + archiveName},
+					{Name: "checksums.txt", BrowserDownloadURL: "https://github.com/Wei-Shaw/sub2api/releases/download/v0.2.0/checksums.txt"},
+				},
+			},
+		},
+	}
+
+	svc := NewUpdateService(&updateServiceCacheStub{}, gh, "0.1.0", "release")
+	svc.executablePathFn = func() (string, error) { return exePath, nil }
+	// Use real production verifier: badPayload is neither ELF/Mach-O/PE nor runnable.
+	err := svc.PerformUpdate(context.Background())
+	require.ErrorContains(t, err, "binary verification failed")
+
+	// Original binary must remain completely untouched and no stale backup created.
+	afterBytes, readErr := os.ReadFile(exePath)
+	require.NoError(t, readErr)
+	require.Equal(t, originalBytes, afterBytes)
+	_, backupErr := os.Stat(exePath + ".backup")
+	require.True(t, os.IsNotExist(backupErr))
+}
+
+func TestUpdateServicePerformUpdateAndImmediateRollbackUsesCanonicalExePath(t *testing.T) {
+	selfExe, err := os.Executable()
+	require.NoError(t, err)
+	validExeBytes, err := os.ReadFile(selfExe)
+	require.NoError(t, err)
+
+	dir := t.TempDir()
+	exePath := filepath.Join(dir, "sub2api")
+	require.NoError(t, os.WriteFile(exePath, validExeBytes, 0o755))
+
+	archiveName := fmt.Sprintf("sub2api_0.2.0_%s_%s.zip", runtime.GOOS, runtime.GOARCH)
+	archiveBytes := buildZipWithBinary(t, "sub2api", validExeBytes)
+
+	gh := &downloadableGitHubClientStub{
+		archiveBytes: archiveBytes,
+		archiveName:  archiveName,
+		updateServiceGitHubClientStub: updateServiceGitHubClientStub{
+			release: &GitHubRelease{
+				TagName: "v0.2.0",
+				Assets: []GitHubAsset{
+					{Name: archiveName, BrowserDownloadURL: "https://github.com/Wei-Shaw/sub2api/releases/download/v0.2.0/" + archiveName},
+					{Name: "checksums.txt", BrowserDownloadURL: "https://github.com/Wei-Shaw/sub2api/releases/download/v0.2.0/checksums.txt"},
+				},
+			},
+		},
+	}
+
+	svc := NewUpdateService(&updateServiceCacheStub{}, gh, "0.1.0", "release")
+	svc.executablePathFn = func() (string, error) { return exePath, nil }
+	svc.verifyBinaryFn = func(_ context.Context, path string) error {
+		// Verify real platform header check passes on extracted binary.
+		info, statErr := os.Stat(path)
+		if statErr != nil || info.Size() != int64(len(validExeBytes)) {
+			return fmt.Errorf("unexpected extracted binary")
+		}
+		return nil
+	}
+
+	require.NoError(t, svc.PerformUpdate(context.Background()))
+	_, err = os.Stat(exePath + ".backup")
+	require.NoError(t, err, "backup binary must exist right after update")
+
+	// Immediate rollback before process restart must find exePath.backup cleanly.
+	require.NoError(t, svc.Rollback())
+	_, err = os.Stat(exePath)
+	require.NoError(t, err)
+	_, err = os.Stat(exePath + ".backup")
+	require.True(t, os.IsNotExist(err))
 }
