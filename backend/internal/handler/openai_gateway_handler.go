@@ -526,6 +526,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	if cappedBody, changed, err := applyOpenAIReasoningEffortPolicyForRequestWithFields(
 		c, apiKey, body, reqModel,
 		ingressFields.ReasoningEffort, ingressFields.ReasoningEffortTop, ingressFields.OutputConfigEffort,
+		ingressFields.HasExperimentalPersistent,
 	); err != nil {
 		respondOpenAIReasoningEffortPolicyError(c, err, h.errorResponse)
 		return
@@ -2084,15 +2085,16 @@ func (h *OpenAIGatewayHandler) ensureAnthropicErrorResponse(c *gin.Context, stre
 }
 
 type openAIResponsesIngressFields struct {
-	Model              string
-	ModelValid         bool
-	Stream             bool
-	StreamValid        bool
-	ServiceTier        gjson.Result
-	PreviousResponseID string
-	ReasoningEffort    string
-	ReasoningEffortTop string
-	OutputConfigEffort string
+	Model                     string
+	ModelValid                bool
+	Stream                    bool
+	StreamValid               bool
+	ServiceTier               gjson.Result
+	PreviousResponseID        string
+	ReasoningEffort           string
+	ReasoningEffortTop        string
+	OutputConfigEffort        string
+	HasExperimentalPersistent bool
 }
 
 // parseOpenAIResponsesIngressFields 单次只读扫描 /v1/responses 顶层入口字段，
@@ -2148,6 +2150,9 @@ func parseOpenAIResponsesIngressFields(body []byte) openAIResponsesIngressFields
 				fields.PreviousResponseID = strings.Clone(strings.TrimSpace(value.String()))
 			}
 		case "reasoning":
+			if !fields.HasExperimentalPersistent && value.Get("experimental.persistent").IsObject() {
+				fields.HasExperimentalPersistent = true
+			}
 			if seen&seenReasoning == 0 {
 				if effort := value.Get("effort"); effort.Exists() {
 					seen |= seenReasoning
@@ -5473,11 +5478,16 @@ func (h *OpenAIGatewayHandler) recordOpenAISafetyIfMarked(c *gin.Context, apiKey
 		requestID = c.Writer.Header().Get("X-Request-Id")
 	}
 	inboundEndpoint := GetInboundEndpoint(c)
+	upstreamModel := strings.TrimSpace(c.GetString(service.OpsUpstreamModelKey))
 	promptExcerpt := service.ExtractPostModerationAuditText(
 		service.InferContentModerationProtocol(inboundEndpoint, requestBody),
 		requestBody,
 	)
 	in := service.OpenAISafetyRecordInput{
+		LogOnly: h.cyberPolicyLogOnly(c, apiKey),
+		IsImageGeneration: service.IsExplicitImageGenerationIntent(inboundEndpoint, model, requestBody) ||
+			service.IsImageGenerationSafetyModel(model) ||
+			service.IsImageGenerationSafetyModel(upstreamModel),
 		RequestID:         requestID,
 		Endpoint:          inboundEndpoint,
 		Model:             model,
