@@ -71,6 +71,7 @@ func (a *antigravityChatStreamAdapter) emitResponseEvent(event *apicompat.Respon
 
 type antigravityResponsesStreamAdapter struct {
 	anthropicState *apicompat.AnthropicEventToResponsesState
+	tools          orangeCompatToolTerminal // Orange 特有：成功后再结束工具，正文仍即时发送。
 }
 
 func newAntigravityResponsesStreamAdapter(model string) *antigravityResponsesStreamAdapter {
@@ -80,13 +81,13 @@ func newAntigravityResponsesStreamAdapter(model string) *antigravityResponsesStr
 }
 
 func (a *antigravityResponsesStreamAdapter) Emit(event *apicompat.AnthropicStreamEvent, writer *antigravityClientWriter) {
-	for _, responseEvent := range apicompat.AnthropicEventToResponsesEvents(event, a.anthropicState) {
+	for _, responseEvent := range a.tools.filter(apicompat.AnthropicEventToResponsesEvents(event, a.anthropicState)) {
 		a.emitResponseEvent(responseEvent, writer)
 	}
 }
 
 func (a *antigravityResponsesStreamAdapter) Finalize(writer *antigravityClientWriter) {
-	for _, responseEvent := range apicompat.FinalizeAnthropicResponsesStream(a.anthropicState) {
+	for _, responseEvent := range a.tools.filter(apicompat.FinalizeAnthropicResponsesStream(a.anthropicState)) {
 		a.emitResponseEvent(responseEvent, writer)
 	}
 }
@@ -107,6 +108,7 @@ type antigravityCompatScanEvent struct {
 }
 
 type antigravityCompatStreamSession struct {
+	orangeTerminal              orangeAntigravityCompatTerminal // Orange 特有：兼容流只认真实终止，原生 Messages 不使用此会话。
 	c                           *gin.Context
 	model                       string
 	processor                   *antigravity.StreamingProcessor
@@ -152,7 +154,7 @@ func (s *antigravityCompatStreamSession) consume(line string) {
 			s.cumulativeUsage = observed
 		}
 	}
-	claudeEvents := s.processor.ProcessLine(strings.TrimRight(line, "\r\n"))
+	claudeEvents := s.orangeProcessAntigravityLine(strings.TrimRight(line, "\r\n")) // Orange 特有：无终态的内容帧照旧转换。
 	if len(claudeEvents) == 0 {
 		return
 	}
@@ -250,7 +252,7 @@ func (s *antigravityCompatStreamSession) consumeClaudeData(eventType, payload st
 			UpdateOpsCyberPolicyUsage(s.c, s.usage.InputTokens+s.usage.CacheCreationInputTokens+s.usage.CacheReadInputTokens, s.usage.OutputTokens)
 		}
 	}
-	s.emitOrBuffer(event)
+	s.orangeEmitAntigravityEvent(event) // Orange 特有：只暂存真实收尾事件，正文继续即时发送。
 }
 
 func (s *antigravityCompatStreamSession) emitOrBuffer(event apicompat.AnthropicStreamEvent) {
@@ -260,7 +262,7 @@ func (s *antigravityCompatStreamSession) emitOrBuffer(event apicompat.AnthropicS
 	}
 
 	s.pendingEvents = append(s.pendingEvents, event)
-	if !isMeaningfulAntigravityCompatEvent(&event) {
+	if !isMeaningfulAntigravityCompatEvent(&event) && !s.orangeTerminal.explicitStop(&event) { // Orange 特有：无正文的过滤和上限同样有效。
 		return
 	}
 
@@ -406,6 +408,9 @@ func (s *AntigravityGatewayService) handleAntigravityCompatStreamWithTiming(
 	deadlineTimer := time.NewTimer(deadlineDelay)
 	defer deadlineTimer.Stop()
 	preContentTimeout := func() (*antigravityStreamResult, error) {
+		if session.orangeTerminal.done() { // Orange 特有：无正文的拒答和截断也有有效终态，不能按空流重放。
+			return s.orangeFinishAntigravityStream(session)
+		}
 		if session.preContentKeepaliveSent {
 			writeAntigravityCompatStreamError(c, adapter, writer, "stream_timeout")
 			return session.collectResult(false), newAntigravityCompatCommittedNoContentError("pre-content stream timeout")
@@ -422,11 +427,8 @@ func (s *AntigravityGatewayService) handleAntigravityCompatStreamWithTiming(
 			if !session.hasMeaningfulData() && !writer.Disconnected() && !time.Now().Before(preContentDeadline) {
 				return preContentTimeout()
 			}
-			if !open {
-				if !session.hasMeaningfulData() && !writer.Disconnected() {
-					return handleAntigravityCompatEmptyStream(c, session)
-				}
-				return session.finish()
+			if !open || orangeAntigravityDoneLine(event.line) || (event.err != nil && session.orangeTerminal.done()) {
+				return s.orangeFinishAntigravityStream(session) // Orange 特有：校验真实终态，空流沿用原有切号策略。
 			}
 			if event.err != nil {
 				return s.handleAntigravityCompatReadError(c, session, event.err, maxLineSize, prefix)
@@ -436,6 +438,9 @@ func (s *AntigravityGatewayService) handleAntigravityCompatStreamWithTiming(
 			session.consume(event.line)
 
 		case <-timeoutCh:
+			if session.orangeTerminal.done() { // Orange 特有：已终止则结算尾部用量，否则沿用超时处理。
+				return s.orangeFinishAntigravityStream(session)
+			}
 			if writer.Disconnected() {
 				return session.collectResult(true), nil
 			}
@@ -597,7 +602,7 @@ func (s *AntigravityGatewayService) handleAntigravityCompatReadError(
 		return session.result(false), err
 	}
 	writeAntigravityCompatStreamError(c, session.adapter, session.writer, "stream_read_error")
-	return nil, fmt.Errorf("stream read error: %w", err)
+	return session.orangePartialUsage(), fmt.Errorf("stream read error: %w", err) // Orange 特有：仅已输出并观测到计量时返回部分用量。
 }
 
 func writeAntigravityCompatStreamError(

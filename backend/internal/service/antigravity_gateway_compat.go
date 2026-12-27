@@ -463,7 +463,7 @@ func (s *AntigravityGatewayService) consumeAntigravityCompatResponse(
 		c.Header("x-request-id", requestID)
 	}
 	streamResult, err := s.consumeAntigravityCompatSuccess(c, call, resp)
-	if err != nil {
+	if err != nil && !orangeAntigravityHasPartialUsage(streamResult, err) { // Orange 特有：切号不入账，中断保留实测用量。
 		return nil, err
 	}
 	if streamResult.usage == nil {
@@ -483,7 +483,7 @@ func (s *AntigravityGatewayService) consumeAntigravityCompatResponse(
 		FirstTokenMs:                  streamResult.firstTokenMs,
 		ReasoningEffort:               call.request.reasoningEffort,
 		ClientDisconnect:              streamResult.clientDisconnect,
-	}, nil
+	}, err
 }
 
 func (s *AntigravityGatewayService) consumeAntigravityCompatSuccess(
@@ -642,9 +642,9 @@ func (s *AntigravityGatewayService) handleChatCompletionsNonStreamingFromAntigra
 	startTime time.Time,
 	originalModel string,
 ) (*antigravityStreamResult, error) {
-	claudeResponse, result, err := s.collectClaudeStreamResponse(c, resp, startTime, originalModel)
+	claudeResponse, result, err := s.orangeCollectAntigravityCompat(c, resp, startTime, originalModel) // Orange 特有：校验 Chat 聚合终态，不改变原生路径。
 	if err != nil {
-		return nil, s.mapAntigravityCompatCollectionError(c, err)
+		return result, s.mapAntigravityCompatCollectionError(c, err)
 	}
 	if isClaudeModelName(originalModel) {
 		var usage *ClaudeUsage
@@ -668,9 +668,9 @@ func (s *AntigravityGatewayService) handleResponsesNonStreamingFromAntigravity(
 	startTime time.Time,
 	originalModel string,
 ) (*antigravityStreamResult, error) {
-	claudeResponse, result, err := s.collectClaudeStreamResponse(c, resp, startTime, originalModel)
+	claudeResponse, result, err := s.orangeCollectAntigravityCompat(c, resp, startTime, originalModel) // Orange 特有：与 Chat 共用聚合终态校验。
 	if err != nil {
-		return nil, s.mapAntigravityCompatCollectionError(c, err)
+		return result, s.mapAntigravityCompatCollectionError(c, err)
 	}
 	if isClaudeModelName(originalModel) {
 		var usage *ClaudeUsage
@@ -683,7 +683,7 @@ func (s *AntigravityGatewayService) handleResponsesNonStreamingFromAntigravity(
 	if json.Unmarshal(claudeResponse, &anthropicResponse) != nil {
 		return nil, s.writeAntigravityCompatError(c, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
 	}
-	c.JSON(http.StatusOK, apicompat.AnthropicToResponsesResponse(&anthropicResponse))
+	c.JSON(http.StatusOK, orangeMarkIncompleteTools(apicompat.AnthropicToResponsesResponse(&anthropicResponse))) // Orange 特有：截断不标记工具完成。
 	return result, nil
 }
 

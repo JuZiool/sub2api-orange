@@ -776,6 +776,10 @@ func (s *AntigravityGatewayService) writeGoogleError(c *gin.Context, status int,
 // collectClaudeStreamResponse 收集上游流式响应，转换为 Claude 非流式格式返回
 // 用于处理客户端非流式请求但上游只支持流式的情况
 func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, resp *http.Response, startTime time.Time, originalModel string) ([]byte, *antigravityStreamResult, error) {
+	return s.collectClaudeStreamResponseObserved(c, resp, startTime, originalModel, nil) // Orange 特有：原生 Messages 不校验兼容终态。
+}
+
+func (s *AntigravityGatewayService) collectClaudeStreamResponseObserved(c *gin.Context, resp *http.Response, startTime time.Time, originalModel string, terminal *orangeAntigravityCompatTerminal) ([]byte, *antigravityStreamResult, error) {
 	if upstreamResponseModelObserverFromContext(c) == nil {
 		beginUpstreamResponseModelObservation(c)
 	}
@@ -856,7 +860,7 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 			if ok {
 				queueBudget.release(len(ev.line))
 			}
-			if !ok {
+			if !ok || (terminal != nil && orangeAntigravityDoneLine(ev.line)) || (ev.err != nil && terminal.done()) { // Orange 特有：兼容流在结束标记或终态后的读错处统一校验。
 				// 流结束，转换并返回响应
 				goto returnResponse
 			}
@@ -888,6 +892,9 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 				cumulativeUsage = observed
 			}
 			upstreamResponseModelObserverFromContext(c).ObserveGemini(inner)
+			if terminal.observe(inner, cumulativeUsage) { // Orange 特有：仅兼容入口忽略重复终止，保留后续用量。
+				continue
+			}
 
 			var parsed map[string]any
 			if err := json.Unmarshal(inner, &parsed); err != nil {
@@ -922,6 +929,9 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 			if time.Since(lastRead) < streamInterval {
 				continue
 			}
+			if terminal.done() { // Orange 特有：仅兼容路径收到真实终态后允许结束等待尾部用量。
+				goto returnResponse
+			}
 			logger.LegacyPrintf("service.antigravity_gateway", "Stream data interval timeout (antigravity claude non-stream)")
 			return nil, nil, fmt.Errorf("stream data interval timeout")
 		}
@@ -929,7 +939,7 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 
 returnResponse:
 	// 处理空响应情况 — 触发同账号重试 + failover 切换账号
-	if !meaningfulResponse {
+	if !meaningfulResponse && !terminal.done() { // Orange 特有：拒答或明确截断不走空流切号。
 		logger.LegacyPrintf("service.antigravity_gateway", "[antigravity-Forward] warning: empty stream response (claude non-stream), triggering failover")
 		return nil, nil, &UpstreamFailoverError{
 			StatusCode:             http.StatusBadGateway,
