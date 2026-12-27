@@ -42,7 +42,8 @@ func (s *GeminiMessagesCompatService) ForwardAsResponses(
 ) (*ForwardResult, error) {
 	startTime := time.Now()
 
-	normalizedBody, normalized, err := normalizeOpenAIResponsesLegacyIngressWithConfig(s.cfg, body)
+	// Orange 特有：旧式 messages 沿用 Gemini Chat 过滤，原生 input 保持不变。
+	normalizedBody, normalized, err := normalizeOpenAIResponsesLegacyIngressForUpstream(s.cfg, body, "", orangeChatHistoryTarget{gemini: true})
 	if err != nil {
 		return nil, s.writeGeminiResponsesError(c, http.StatusBadRequest, "invalid_request_error", "", "", err.Error())
 	}

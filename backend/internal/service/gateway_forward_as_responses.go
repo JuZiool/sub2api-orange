@@ -65,6 +65,8 @@ func (s *GatewayService) ForwardAsResponses(
 	ingressModel := resolveAnthropicResponsesModel(account, gjson.GetBytes(body, "model").String())
 	normalizedBody, normalized, err := normalizeOpenAIResponsesLegacyIngressForUpstream(s.cfg, body, ingressModel)
 	if err != nil {
+		// Orange 特有：仅过滤后无输入时返回 400，其余错误沿用原路径。
+		orangeWriteEmptyHistoryError(c, err)
 		return nil, err
 	}
 	if normalized {

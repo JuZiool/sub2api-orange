@@ -29,6 +29,8 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	if shouldForwardOpenAIResponsesViaRawChatCompletions(account) {
 		SetActualOpenAIUpstreamEndpoint(c, "/v1/chat/completions")
 	}
+	// Orange 特有：旧式 messages 复用本次映射，原生 input 不经过历史过滤。
+	historyTarget := orangeChatHistoryTarget{account: account}
 	if account.IsOpenAI() {
 		requested := gjson.GetBytes(body, "model").String()
 		compact := isOpenAIResponsesCompactPath(c) && !shouldForwardOpenAIResponsesViaRawChatCompletions(account)
@@ -38,6 +40,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				model = fallback
 			}
 		}
+		historyTarget.model = model
 		normalized, err := normalizeGPT63ResponsesRequest(body, model)
 		if err != nil {
 			if StopOpenAICompactSSEKeepaliveCommitted(c) || (c.Writer.Written() && strings.HasPrefix(c.Writer.Header().Get("Content-Type"), "text/event-stream")) {
@@ -100,8 +103,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		body = normalizedBody
 	}
 	bodyValidated := isOpenAIRequestBodyJSONValidated(c)
-	legacyIngressBody, legacyIngressChanged, legacyIngressErr := normalizeOpenAIResponsesLegacyIngressValidated(s.cfg, body, bodyValidated)
+	legacyIngressBody, legacyIngressChanged, legacyIngressErr := normalizeOpenAIResponsesLegacyIngressValidated(s.cfg, body, bodyValidated, historyTarget)
 	if legacyIngressErr != nil {
+		orangeWriteEmptyHistoryError(c, legacyIngressErr)
 		return nil, legacyIngressErr
 	}
 	if legacyIngressChanged {

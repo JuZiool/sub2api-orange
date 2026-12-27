@@ -187,6 +187,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	// 上游为 Responses（含 adaptive 下 Responses 形状入站且供应商有原生
 	// Responses 端点）：走下方 Chat Completions ↔ Responses 转换链。
 	SetActualOpenAIUpstreamEndpoint(c, openAIResponsesUpstreamEndpoint)
+	body, isResponsesShape = orangePreferResponsesInput(body, isResponsesShape) // Orange 特有：两种输入并存时保留原生 input，纯 Chat 仍按消息转换。
 
 	startTime := time.Now()
 
@@ -271,9 +272,10 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		// Normal path: convert Chat Completions → Responses.
 		// ChatCompletionsToResponses always sets Stream=true (upstream always streams).
 		chatReq.Model = upstreamModel
-		responsesReq, err = chatCompletionsToResponses(s.cfg, &chatReq)
+		// Orange 特有：按真实出站模型过滤历史推理，未命中时保留原转换。
+		responsesReq, err = orangeChatHistoryToResponses(s.cfg, &chatReq, orangeDropChatReasoning(account, upstreamModel, APIProtocolResponses))
 		if err != nil {
-			writeChatInputAudioValidationError(c, err)
+			orangeWriteChatValidationError(c, err)
 			return nil, fmt.Errorf("convert chat completions to responses: %w", err)
 		}
 		responsesReq.Model = upstreamModel

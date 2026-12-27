@@ -66,12 +66,10 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	// Convert CC → Responses → Anthropic (chained conversion).
 	// Claude refuses (reasoning_extraction) when earlier turns show reasoning as
 	// visible text, so it is dropped here; other upstreams still get it back.
-	if rejectsVisibleHistoryReasoning(mappedModel) {
-		dropChatHistoryReasoning(ccReq.Messages)
-	}
-	responsesReq, err := chatCompletionsToResponses(s.cfg, &ccReq)
+	// Orange 特有：先排除要求回传的模型，再按映射后的 Claude 规则清理，其余模型保持原样。
+	responsesReq, err := orangeChatHistoryToResponses(s.cfg, &ccReq, orangeDropChatReasoning(account, mappedModel, APIProtocolAnthropic))
 	if err != nil {
-		writeChatInputAudioValidationError(c, err)
+		orangeWriteChatValidationError(c, err)
 		return nil, fmt.Errorf("convert chat completions to responses: %w", err)
 	}
 	if err := validateClaude55Request(body, mappedModel); err != nil {

@@ -2127,7 +2127,8 @@ func normalizeOpenAIResponsesCompatibilityBodyWithOptions(body []byte, account *
 	changed := false
 	if account.IsOpenAIOAuthLike() {
 		var err error
-		normalized, changed, err = normalizeOpenAIResponsesLegacyIngressWithConfig(opts.Config, body)
+		// Orange 特有：OAuth 旧式消息按账号映射过滤，原生 input 不变。
+		normalized, changed, err = normalizeOpenAIResponsesLegacyIngressForUpstream(opts.Config, body, "", orangeChatHistoryTarget{account: account})
 		if err != nil {
 			return body, false, err
 		}
