@@ -904,7 +904,8 @@ func (s *GeminiMessagesCompatService) handleOpenAIStreamingResponseFromGemini(
 			return terminal.abort(c, anthState, clientToolRestorer, streamResult(), err)
 		}
 	}
-	if terminal.incomplete() != nil || (c.Request != nil && c.Request.Context().Err() != nil) {
+	// Orange 特有：缺终态时区分取消与断流。真实终态后的 EOF 即使同时取消，也沿用先保存会话再写结束帧的流程。
+	if terminal.incomplete() != nil {
 		return terminal.abort(c, anthState, clientToolRestorer, streamResult(), nil)
 	}
 
