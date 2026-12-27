@@ -1,4 +1,4 @@
-package handler
+package integration
 
 import (
 	"database/sql"
@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/handler"
 	"github.com/Wei-Shaw/sub2api/internal/repository"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -33,7 +34,7 @@ func TestOrangeUserFirstToken(t *testing.T) {
 			(11, 900, NULL, 100, 100, 400, 200, 1, NULL, 1024);`)
 	require.NoError(t, err)
 	repo := repository.NewUsageLogRepository(nil, db)
-	h := &UsageHandler{usageService: service.NewUsageService(repo, nil, nil, nil)}
+	h := handler.NewUsageHandler(service.NewUsageService(repo, nil, nil, nil), nil, nil, nil, nil)
 	read := func(userID int64, id string, status int) string {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
