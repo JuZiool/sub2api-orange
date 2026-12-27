@@ -2703,6 +2703,10 @@ type geminiSSECollectStats struct {
 
 // collectGeminiSSEObserved 在聚合的同时把每个解包后的事件原文交给 observe（可为 nil）。
 func collectGeminiSSEObserved(cfg *config.Config, body io.Reader, isOAuth bool, observe func(rawBytes []byte)) (map[string]any, *ClaudeUsage, geminiSSECollectStats, error) {
+	return collectGeminiSSEFrames(cfg, body, isOAuth, observe, nil) // Orange 特有：原生请求沿用原先的读错语义。
+}
+
+func collectGeminiSSEFrames(cfg *config.Config, body io.Reader, isOAuth bool, observe func([]byte), terminal *orangeGeminiCompatTerminal) (map[string]any, *ClaudeUsage, geminiSSECollectStats, error) {
 	reader := newBoundedSSELineReader(body, cfg)
 
 	var last map[string]any
@@ -2747,6 +2751,9 @@ func collectGeminiSSEObserved(cfg *config.Config, body io.Reader, isOAuth bool, 
 							observe(rawBytes)
 						}
 					}
+					if terminal != nil && terminal.consume(rawBytes, &counters, &usage) { // Orange 特有：终态后的帧仅累计用量。
+						parsed = nil
+					}
 					if parsed != nil {
 						last = parsed
 						grounding.Observe(parsed)
@@ -2767,10 +2774,13 @@ func collectGeminiSSEObserved(cfg *config.Config, body io.Reader, isOAuth bool, 
 			}
 		}
 
-		if errors.Is(err, io.EOF) {
+		if errors.Is(err, io.EOF) || terminal.acceptTailError(err) {
 			break
 		}
 		if err != nil {
+			if terminal != nil {
+				return nil, usage, stats, err // Orange 特有：仅兼容转换保留断流前的实际用量。
+			}
 			return nil, nil, stats, err
 		}
 	}

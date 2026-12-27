@@ -269,25 +269,30 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsOpenAI(
 	var firstTokenMs *int
 	clientDisconnect := false
 	streamFinished := false
+	var streamErr error // Orange 特有：已提交的中断保留实测用量，正常请求仍返回 nil。
 	if clientStream {
 		streamRes, err := s.handleOpenAIStreamingResponseFromGemini(ctx, c, resp, startTime, originalModel, account.Type == AccountTypeOAuth, opts)
-		if err != nil {
+		if err != nil && streamRes == nil {
 			return nil, err
 		}
+		streamErr = err
 		usage = streamRes.usage
 		firstTokenMs = streamRes.firstTokenMs
 		clientDisconnect = streamRes.clientDisconnect
 		streamFinished = streamRes.finished
 	} else if useUpstreamStream {
-		collected, usageObj, err := collectGeminiSSE(s.cfg, resp.Body, account.Type == AccountTypeOAuth)
-		if err != nil {
-			return nil, s.writeGeminiOpenAIError(c, opts.protocol, http.StatusBadGateway, "upstream_error", "Failed to read upstream stream")
+		// Orange 特有：单独保存结束原因，不影响普通 JSON 和原生 Messages。
+		var terminal orangeGeminiCompatTerminal
+		collected, usageObj, _, err := collectGeminiSSEFrames(s.cfg, resp.Body, account.Type == AccountTypeOAuth, nil, &terminal)
+		if err != nil || terminal.incomplete() != nil {
+			return s.orangeGeminiCollectionFailed(c, opts.protocol, account, resp, requestID, originalModel, mappedModel, startTime, reasoningEffort, usageObj, err)
 		}
 		collectedBytes, _ := json.Marshal(collected)
 		responsesResp, usageObj2, err := geminiResponseToResponses(collected, originalModel, collectedBytes, usageObj)
 		if err != nil {
 			return nil, s.writeGeminiOpenAIError(c, opts.protocol, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
 		}
+		terminal.apply(responsesResp)
 		if opts.protocol == geminiOpenAIProtocolResponses {
 			if err := s.writeGeminiResponsesJSON(ctx, c, responsesResp, opts); err != nil {
 				return nil, err
@@ -315,7 +320,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsOpenAI(
 		imageCount = 1
 	}
 	// 客户端在收到结束分片前断开时只计已送达的图片：Chat 流不向客户端转发图片。
-	if clientDisconnect && !streamFinished {
+	if (clientDisconnect || streamErr != nil) && !streamFinished {
 		imageCount = 0
 	}
 
@@ -336,7 +341,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsOpenAI(
 		ClientDisconnect: clientDisconnect,
 
 		UpstreamPriceMultiplier: VertexUpstreamPriceMultiplier(account, mappedModel, ""),
-	}, nil
+	}, streamErr
 }
 
 func (s *GeminiMessagesCompatService) buildGeminiChatCompletionsUpstreamRequestFunc(
@@ -593,12 +598,12 @@ func (s *GeminiMessagesCompatService) handleOpenAIStreamingResponseFromGemini(
 	var usage ClaudeUsage
 	var firstTokenMs *int
 	firstChunk := true
-	finishReason := ""
+	var terminal orangeGeminiCompatTerminal // Orange 特有：只接受真实终态，无终态时不补成功事件。
 	clientDisconnect := false
 	var finalResponse *apicompat.ResponsesResponse
 	stateSaved := false
 	streamResult := func() *geminiStreamResult {
-		return &geminiStreamResult{usage: &usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnect, finished: finishReason != ""}
+		return &geminiStreamResult{usage: &usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnect, finished: terminal.stop != ""}
 	}
 
 	writeChatChunk := func(chunk apicompat.ChatCompletionsChunk) bool {
@@ -614,6 +619,9 @@ func (s *GeminiMessagesCompatService) handleOpenAIStreamingResponseFromGemini(
 	}
 
 	emitResponsesEvents := func(responsesEvents []apicompat.ResponsesStreamEvent) bool {
+		if opts.protocol == geminiOpenAIProtocolResponses {
+			responsesEvents = terminal.tools.filter(responsesEvents) // Orange 特有：只有正常终态才发工具完成事件。
+		}
 		for _, resEvt := range responsesEvents {
 			if opts.protocol == geminiOpenAIProtocolResponses {
 				payload, err := json.Marshal(resEvt)
@@ -718,7 +726,10 @@ func (s *GeminiMessagesCompatService) handleOpenAIStreamingResponseFromGemini(
 			trimmed := strings.TrimRight(line, "\r\n")
 			if strings.HasPrefix(trimmed, "data:") {
 				payload := strings.TrimSpace(strings.TrimPrefix(trimmed, "data:"))
-				if payload != "" && payload != "[DONE]" {
+				if payload == "[DONE]" { // Orange 特有：传输结束仍须校验真实原因。
+					break
+				}
+				if payload != "" {
 					rawBytes := []byte(payload)
 					if isOAuth {
 						if innerBytes, uwErr := unwrapGeminiResponse(rawBytes); uwErr == nil {
@@ -727,18 +738,25 @@ func (s *GeminiMessagesCompatService) handleOpenAIStreamingResponseFromGemini(
 					}
 
 					var geminiResp map[string]any
-					if err := json.Unmarshal(rawBytes, &geminiResp); err == nil {
+					if json.Unmarshal(rawBytes, &geminiResp) == nil {
 						if firstChunk {
 							firstChunk = false
 							ms := int(time.Since(startTime).Milliseconds())
 							firstTokenMs = &ms
 						}
-						if fr := extractGeminiFinishReason(geminiResp); fr != "" {
-							finishReason = fr
-						}
-						grounding.Observe(geminiResp)
 						if u := counters.observe(rawBytes); u != nil {
 							usage = *u
+						}
+						if terminal.stop != "" {
+							if err != nil {
+								break
+							}
+							continue
+						}
+						grounding.Observe(geminiResp)
+						terminal.observe(rawBytes)
+						if terminal.failure != nil {
+							break
 						}
 
 						for _, part := range extractGeminiParts(geminiResp) {
@@ -880,8 +898,14 @@ func (s *GeminiMessagesCompatService) handleOpenAIStreamingResponseFromGemini(
 				clientDisconnect = true
 				return streamResult(), nil
 			}
-			return nil, fmt.Errorf("stream read error: %w", err)
+			if terminal.acceptTailError(err) && c.Request.Context().Err() == nil {
+				break
+			}
+			return terminal.abort(c, anthState, clientToolRestorer, streamResult(), err)
 		}
+	}
+	if terminal.incomplete() != nil || (c.Request != nil && c.Request.Context().Err() != nil) {
+		return terminal.abort(c, anthState, clientToolRestorer, streamResult(), nil)
 	}
 
 	groundingInfo := grounding.Build()
@@ -908,10 +932,7 @@ func (s *GeminiMessagesCompatService) handleOpenAIStreamingResponseFromGemini(
 		}
 	}
 
-	stopReason := mapGeminiFinishReasonToClaudeStopReason(finishReason)
-	if sawToolUse {
-		stopReason = "tool_use"
-	}
+	stopReason := terminal.stopReason(sawToolUse)
 	anthState.InputTokens = usage.InputTokens
 	anthState.CacheReadInputTokens = usage.CacheReadInputTokens
 	if emitAnthropicEvent(&apicompat.AnthropicStreamEvent{
