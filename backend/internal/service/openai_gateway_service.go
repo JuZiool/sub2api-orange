@@ -248,6 +248,9 @@ type OpenAIUsage struct {
 
 // OpenAIForwardResult represents the result of forwarding
 type OpenAIForwardResult struct {
+	// Orange 特有：本次 HTTP 转发的首字明细，未采集时为空且不参与序列化。
+	OrangeFirstToken *OrangeFirstTokenDetail `json:"-"`
+
 	RequestID  string
 	ResponseID string
 	// UpstreamHeaders 是直接上游的响应头，用于按账户配置解析上游请求标识。

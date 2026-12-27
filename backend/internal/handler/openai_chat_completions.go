@@ -357,8 +357,10 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			if isPoolAttempt {
 				forwardCtx = attemptPolicy.AttemptCtx
 			}
+			defer service.OrangeTrackForward(c, account.ID, reqStream)() // Orange 特有：本机在途计数，非流式不采集明细。
 			return h.gatewayService.ForwardAsChatCompletions(forwardCtx, c, account, forwardBody, promptCacheKey, "")
 		}()
+		service.OrangeFinishForward(c, result) // Orange 特有：无首字或无 HTTP 采样时跳过。
 		var cyberBlockBodyChat []byte
 		if service.GetOpsCyberPolicy(c) != nil {
 			cyberBlockBodyChat = body

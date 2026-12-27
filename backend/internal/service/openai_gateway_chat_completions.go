@@ -190,6 +190,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	body, isResponsesShape = orangePreferResponsesInput(body, isResponsesShape) // Orange 特有：两种输入并存时保留原生 input，纯 Chat 仍按消息转换。
 
 	startTime := time.Now()
+	orangeFirstTokenStart(c, startTime) // Orange 特有：沿用原首字起点，未采样时跳过。
 
 	// 1. Parse Chat Completions request
 	var chatReq apicompat.ChatCompletionsRequest
@@ -442,6 +443,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 			upstreamReq.Header.Set("session_id", generateSessionUUID(sessionKey))
 		}
 
+		upstreamReq = orangeTraceUpstream(c, upstreamReq) // Orange 特有：仅采集流式 HTTP 时序，未采样时原样发送。
 		attemptResp, doErr := s.doOpenAIUpstream(upstreamReq, proxyURL, account)
 		if doErr != nil {
 			attemptCancel()

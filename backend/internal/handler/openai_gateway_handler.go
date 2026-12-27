@@ -1128,8 +1128,10 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				defer workingLease.ReleaseAll()
 				forwardCtx = openaivideo.WithWorkingLease(forwardCtx, workingLease)
 			}
+			defer service.OrangeTrackForward(c, account.ID, reqStream)() // Orange 特有：本机在途计数，非流式不采集明细。
 			return h.gatewayService.Forward(forwardCtx, c, account, attemptBody)
 		}()
+		service.OrangeFinishForward(c, result) // Orange 特有：无首字或无 HTTP 采样时跳过。
 		if videoSlotErr != nil {
 			h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "server_error", videoSlotErr.Error(), streamStarted)
 			return
@@ -1880,8 +1882,10 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			if isPoolAttemptMsg {
 				forwardCtx = attemptPolicyMsg.AttemptCtx
 			}
+			defer service.OrangeTrackForward(c, account.ID, reqStream)() // Orange 特有：本机在途计数，非流式不采集明细。
 			return h.gatewayService.ForwardAsAnthropic(forwardCtx, c, account, forwardBody, promptCacheKey, defaultMappedModel)
 		}()
+		service.OrangeFinishForward(c, result) // Orange 特有：无首字或无 HTTP 采样时跳过。
 		var cyberBlockBodyMsg []byte
 		if service.GetOpsCyberPolicy(c) != nil {
 			cyberBlockBodyMsg = body

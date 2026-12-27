@@ -66,6 +66,8 @@ func RegisterOrangeRoutes(
 	admin.Use(middleware2.AdminComplianceGuard(settingService))
 	{
 		admin.GET("/orange/features", h.Setting.OrangeAdminGetFeatures)
+		// Orange 特有：仅管理员按需读取单条首字明细，未采集时返回空。
+		admin.GET("/orange/usage/:id/first-token", h.Usage.OrangeAdminFirstToken)
 		admin.PUT("/orange/features", h.Setting.OrangeAdminUpdateFeatures)
 		// Orange 特有：后台免费发放、审计与设置，用户发包开关不影响后台。
 		admin.GET("/orange/lucky-packets/settings", h.Redeem.AdminPacketSettings)

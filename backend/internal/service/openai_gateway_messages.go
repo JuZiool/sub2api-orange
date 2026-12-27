@@ -83,6 +83,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	SetActualOpenAIUpstreamEndpoint(c, openAIResponsesUpstreamEndpoint)
 
 	startTime := time.Now()
+	orangeFirstTokenStart(c, startTime) // Orange 特有：沿用原首字起点，未采样时跳过。
 
 	// 1. Parse Anthropic request
 	var anthropicReq apicompat.AnthropicRequest
@@ -454,6 +455,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 		if buildErr != nil {
 			return nil, buildErr
 		}
+		upstreamReq = orangeTraceUpstream(c, upstreamReq) // Orange 特有：仅采集流式 HTTP 时序，未采样时原样发送。
 		resp, err = s.doOpenAIUpstream(upstreamReq, proxyURL, account)
 		if err != nil {
 			if resp != nil && resp.Body != nil {

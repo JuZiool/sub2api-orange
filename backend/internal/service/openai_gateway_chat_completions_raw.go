@@ -75,6 +75,7 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 ) (*OpenAIForwardResult, error) {
 
 	// 1. Parse minimal fields needed for routing/billing
+	orangeFirstTokenStart(c, startTime) // Orange 特有：沿用原首字起点，未采样时跳过。
 	originalModel := gjson.GetBytes(body, "model").String()
 	if originalModel == "" {
 		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "model is required")

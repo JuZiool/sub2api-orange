@@ -251,7 +251,7 @@
             ></span>
             <div class="grid grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-xs">
               <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyFirstToken') }}</span>
-              <span v-if="row.first_token_ms != null" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatDuration(row.first_token_ms) }}</span>
+              <UsageFirstToken v-if="row.first_token_ms != null" :key="row.id" :row="row" :text="formatDuration(row.first_token_ms)" :tone="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]" />
               <span v-else class="text-gray-400 dark:text-gray-500">-</span>
               <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyDuration') }}</span>
               <span class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms ?? 0)]">{{ formatDuration(row.duration_ms) }}</span>
@@ -602,6 +602,7 @@ import DataTable from '@/components/common/DataTable.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import Icon from '@/components/icons/Icon.vue'
+import UsageFirstToken from '@/features/usage-display/UsageFirstToken.vue' // Orange 特有：首字明细按需获取，未采集时保留原读数。
 // Orange 特有：使用记录 Orange 展示（缓存命中率 / 长上下文标记位置 / 计费列合并）集中到 features/usage-display；无该配置时行为与上游一致
 import { ORANGE_INLINE_LONG_CONTEXT_MARKER, UsageBillingCell, UsageCacheHitRate, UsageLongContextMarker } from '@/features/usage-display'
 import { fetchBatch, getEntry } from '@/utils/ipGeoLookup'

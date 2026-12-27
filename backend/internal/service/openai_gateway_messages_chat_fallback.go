@@ -36,6 +36,7 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 	defaultMappedModel string,
 ) (*OpenAIForwardResult, error) {
 	startTime := time.Now()
+	orangeFirstTokenStart(c, startTime) // Orange 特有：沿用原首字起点，未采样时跳过。
 
 	// 1. Parse Anthropic request
 	var anthropicReq apicompat.AnthropicRequest

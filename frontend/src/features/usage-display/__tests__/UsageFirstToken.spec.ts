@@ -1,0 +1,109 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createI18n } from 'vue-i18n'
+import type { AdminUsageLog } from '@/types'
+import { getOrangeFirstToken } from '@/api/orange'
+import zh from '@/i18n/locales/zh/orangeFirstToken'
+import en from '@/i18n/locales/en/orangeFirstToken'
+import { firstTokenStages, formatBodySize, type FirstTokenDetail } from '../firstToken'
+import UsageFirstToken from '../UsageFirstToken.vue'
+
+vi.mock('@/api/orange', () => ({ getOrangeFirstToken: vi.fn() }))
+
+const example: FirstTokenDetail = {
+  first_token_ms: 12380, prepare_ms: 80, connection_ms: 210, write_ms: 6320, headers_ms: 1240,
+  output_ms: 4530, request_bytes: 40000, sent_bytes: 145, request_encoding: 'gzip',
+  response_encoding: 'identity', protocol: 'HTTP/2', reused: true, other_in_flight: 2, switches: 0, attempts: 1
+}
+const row = { id: 52, first_token_ms: 12380, input_tokens: 3000, cache_creation_tokens: 281, cache_read_tokens: 239300 } as AdminUsageLog
+function render(locale = 'zh') {
+  const i18n = createI18n({ legacy: false, locale, messages: { zh, en } })
+  return mount(UsageFirstToken, {
+    attachTo: document.body,
+    global: { plugins: [i18n] },
+    props: { row, text: '12.38s', tone: 'text-orange-500' }
+  })
+}
+const popup = () => document.querySelector('[role=tooltip]')
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.resetAllMocks()
+})
+
+describe('Orange first token details', () => {
+  it('loads on demand, pins on click, dismisses on Escape and reuses a measured result', async () => {
+    vi.mocked(getOrangeFirstToken).mockResolvedValue(example)
+    const w = render()
+    try {
+      expect(getOrangeFirstToken).not.toHaveBeenCalled()
+      await w.get('button').trigger('click')
+      await flushPromises()
+      expect(getOrangeFirstToken).toHaveBeenCalledWith(52, expect.any(AbortSignal))
+      const content = popup()?.textContent
+      for (const value of ['12.38s', '6,320 ms', '51.1%', '242,581 tokens', '3,281 tokens', '39.1 KiB → 145 B', 'gzip / 未压缩', 'HTTP/2 · 复用']) {
+        expect(content).toContain(value)
+      }
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await flushPromises()
+      expect(popup()).toBeNull()
+      await w.get('button').trigger('click')
+      expect(getOrangeFirstToken).toHaveBeenCalledTimes(1)
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      await flushPromises()
+      expect(popup()).toBeNull()
+    } finally { w.unmount() }
+  })
+
+  it('delays hover, cancels brief passes and keeps older records honest', async () => {
+    vi.useFakeTimers()
+    vi.mocked(getOrangeFirstToken).mockResolvedValue(null)
+    const w = render('en')
+    try {
+      const button = w.get('button')
+      await button.trigger('mouseenter')
+      await button.trigger('mouseleave')
+      await vi.advanceTimersByTimeAsync(200)
+      expect(getOrangeFirstToken).not.toHaveBeenCalled()
+      await button.trigger('mouseenter')
+      await vi.advanceTimersByTimeAsync(200)
+      expect(popup()?.textContent).toContain('No timing breakdown')
+      expect(popup()?.textContent).not.toContain('Write request')
+      await button.trigger('mouseleave')
+      await vi.advanceTimersByTimeAsync(200)
+      expect(popup()).toBeNull()
+    } finally { w.unmount() }
+  })
+
+  it('retries errors and discards late data when the row changes', async () => {
+    let resolveLate!: (value: FirstTokenDetail) => void
+    vi.mocked(getOrangeFirstToken).mockRejectedValueOnce(new Error('timeout'))
+      .mockReturnValueOnce(new Promise(resolve => { resolveLate = resolve }))
+      .mockResolvedValueOnce(null)
+    const w = render()
+    try {
+      const button = w.get('button')
+      await button.trigger('click')
+      await flushPromises()
+      expect(popup()?.textContent).toContain('加载失败')
+      await button.trigger('click')
+      await button.trigger('click')
+      await w.setProps({ row: { ...row, id: 53 } })
+      expect(vi.mocked(getOrangeFirstToken).mock.calls[1][1]?.aborted).toBe(true)
+      await button.trigger('click')
+      resolveLate(example)
+      await flushPromises()
+      expect(popup()?.textContent).toContain('没有分段数据')
+    } finally { w.unmount() }
+  })
+
+  it('separates missing time, zero and retries', () => {
+    const stages = firstTokenStages({ ...example, write_ms: null, attempts: 2 })
+    expect(stages[0].key).toBe('retry')
+    expect(stages.at(-1)).toMatchObject({ key: 'unknown', ms: 6320 })
+    expect(stages[2].ms).toBeNull()
+    expect(formatBodySize(null)).toBe('—')
+    expect(formatBodySize(0)).toBe('0 B')
+    expect(formatBodySize(1048576)).toBe('1.00 MiB')
+  })
+})

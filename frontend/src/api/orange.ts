@@ -14,7 +14,14 @@
  */
 
 import { apiClient } from './client'
+import type { FirstTokenDetail } from '@/features/usage-display/firstToken'
 import type { AdminChainResult, AdminChainUpdate, AdminKeyGroupContext, AdminKeysPage, OrangeAdminApiKey } from '@/features/admin-user-key-group-chain/types'
+
+// Orange 特有：仅管理员打开首字明细时查询，旧记录返回 null。
+export async function getOrangeFirstToken(id: number, signal?: AbortSignal): Promise<FirstTokenDetail | null> {
+  const { data } = await apiClient.get<{ detail: FirstTokenDetail | null }>(`/admin/orange/usage/${id}/first-token`, { signal })
+  return data.detail
+}
 
 // Orange 特有：管理员密钥配置；保留用户接口的归属检查，管理员入口单独鉴权。
 export async function getAdminOrangeUserKeys(userId: number, page = 1): Promise<AdminKeysPage> {

@@ -318,6 +318,7 @@ func doUpstreamRequest(client *http.Client, req *http.Request, drainTimeouts ...
 		cancel()
 		return resp, err
 	}
+	service.OrangeObserveHeaders(attemptReq, resp) // Orange 特有：解压前记录响应头时刻，无采样时跳过。
 	decompressResponseBody(resp)
 	resp.Body = &cancelOnCloseBody{ReadCloser: resp.Body, cancel: cancel}
 	return resp, nil

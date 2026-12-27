@@ -19,6 +19,7 @@ import orangeKeyGroupChain from './orangeKeyGroupChain'
 import orangeAdminUserKeys from './orangeAdminUserKeys' // Orange 特有：管理员密钥分组配置文案。
 import orangeAstra from './orangeAstra' // Orange 特有：仅黑洞入口使用，关闭时不影响原文案。
 import orangeChannelCards from './orangeChannelCards' // Orange 特有：渠道状态分组卡片文案。
+import orangeFirstToken from './orangeFirstToken' // Orange 特有：仅管理员首字明细使用。
 
 export default {
   ...orangeAstra,
@@ -40,4 +41,5 @@ export default {
   ...orangeKeyGroupChain,
   ...orangeAdminUserKeys,
   ...orangeChannelCards,
+  ...orangeFirstToken,
 }

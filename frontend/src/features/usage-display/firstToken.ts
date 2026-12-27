@@ -1,0 +1,40 @@
+export interface FirstTokenDetail {
+  first_token_ms: number
+  prepare_ms: number | null
+  connection_ms: number | null
+  write_ms: number | null
+  headers_ms: number | null
+  output_ms: number | null
+  request_bytes: number | null
+  sent_bytes: number | null
+  request_encoding: string
+  response_encoding: string
+  protocol: string
+  reused: boolean | null
+  other_in_flight: number
+  switches: number
+  attempts: number
+}
+
+export function firstTokenStages(d: FirstTokenDetail) {
+  const stages = [
+    { key: d.attempts > 1 ? 'retry' : 'prepare', ms: d.prepare_ms, color: 'bg-sky-400' },
+    { key: 'connection', ms: d.connection_ms, color: 'bg-violet-400' },
+    { key: 'write', ms: d.write_ms, color: 'bg-teal-400' },
+    { key: 'headers', ms: d.headers_ms, color: 'bg-amber-400' },
+    { key: 'output', ms: d.output_ms, color: 'bg-rose-400' }
+  ]
+  const rest = d.first_token_ms - stages.reduce((sum, stage) => sum + (stage.ms ?? 0), 0)
+  if (rest > 0) stages.push({ key: 'unknown', ms: rest, color: 'bg-slate-400' })
+  return stages.map(stage => ({
+    ...stage,
+    percent: d.first_token_ms > 0 && stage.ms != null ? stage.ms * 100 / d.first_token_ms : 0
+  }))
+}
+
+export function formatBodySize(bytes: number | null) {
+  if (bytes == null) return '—'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`
+  return `${(bytes / 1024 / 1024).toFixed(2)} MiB`
+}
