@@ -12,6 +12,11 @@ func TestOrangeChatTerminalFinishReason(t *testing.T) {
 	}{
 		{"normal", "completed", "", "stop", "tool_calls"},
 		{"absent status", "", "unknown", "stop", "tool_calls"},
+		{"blank status", " ", "", "stop", "tool_calls"},
+		{"padded status", " completed ", "", "stop", "tool_calls"},
+		{"cancelled with tool", "cancelled", "", "stop", "stop"},
+		{"unknown incomplete", "incomplete", "unknown", "stop", "stop"},
+		{"missing status with filter", "", " content_filter ", "content_filter", "content_filter"},
 		{"unknown reason", "completed", "unknown", "stop", "tool_calls"},
 		{"completed at limit", "completed", "max_output_tokens", "length", "length"},
 		{"completed with filter", "completed", "content_filter", "content_filter", "content_filter"},
