@@ -106,11 +106,14 @@ func orangeDropLegacyReasoning(request map[string]any, upstreamModel string, tar
 	return orangeDropChatReasoning(a, target.model, protocol)
 }
 
-// 仅在切换目标需要清理时复制消息。dropChatHistoryReasoning 会原地改字段，
-// 只向它传递 assistant 片段，切号和降级重试仍能拿到原始历史。
 func orangeChatHistoryToResponses(cfg *config.Config, req *apicompat.ChatCompletionsRequest, drop bool) (*apicompat.ResponsesRequest, error) {
+	return orangeChatHistoryWithOptions(req, drop, apicompat.ChatCompletionsToResponsesOptions{MinOutputTokens: configuredMinOutputTokens(cfg)})
+}
+
+// 按需复制 assistant 所在的消息切片，保留重试原文。签名块由上游根据 opts 单独处理。
+func orangeChatHistoryWithOptions(req *apicompat.ChatCompletionsRequest, drop bool, opts apicompat.ChatCompletionsToResponsesOptions) (*apicompat.ResponsesRequest, error) {
 	if !drop {
-		return chatCompletionsToResponses(cfg, req)
+		return apicompat.ChatCompletionsToResponsesWithOptions(req, opts)
 	}
 	filtered := *req
 	filtered.Messages = slices.Clone(req.Messages)
@@ -124,7 +127,7 @@ func orangeChatHistoryToResponses(cfg *config.Config, req *apicompat.ChatComplet
 			changed = true
 		}
 	}
-	out, err := chatCompletionsToResponses(cfg, &filtered)
+	out, err := apicompat.ChatCompletionsToResponsesWithOptions(&filtered, opts)
 	if err == nil && changed && (len(out.Input) == 0 || string(out.Input) == "null" || string(out.Input) == "[]") {
 		return nil, errOrangeEmptyChatHistory
 	}
