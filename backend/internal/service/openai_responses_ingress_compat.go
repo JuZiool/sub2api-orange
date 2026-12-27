@@ -94,7 +94,7 @@ func normalizeOpenAIResponsesLegacyIngressForUpstream(cfg *config.Config, body [
 	if hasMessages {
 		messages, messagesAreArray := messagesValue.([]any)
 		if messagesAreArray && len(messages) > 0 {
-			legacy, err := convertLegacyResponsesMessages(cfg, body, orangeDropLegacyReasoning(request, upstreamModel, target))
+			legacy, err := convertLegacyResponsesMessages(cfg, body, upstreamModel, target...)
 			if err != nil {
 				return body, false, err
 			}
@@ -156,13 +156,18 @@ type convertedLegacyResponsesMessages struct {
 	hasReasoningEffort bool
 }
 
-func convertLegacyResponsesMessages(cfg *config.Config, body []byte, dropReasoning bool) (convertedLegacyResponsesMessages, error) {
+// Orange 特有：可选目标用于判定历史过滤，未传时沿用上游模型名入口。
+func convertLegacyResponsesMessages(cfg *config.Config, body []byte, upstreamModel string, target ...orangeChatHistoryTarget) (convertedLegacyResponsesMessages, error) {
 	var converted convertedLegacyResponsesMessages
 	var chatRequest apicompat.ChatCompletionsRequest
 	if err := json.Unmarshal(body, &chatRequest); err != nil {
 		return converted, fmt.Errorf("normalize legacy Responses messages: %w", err)
 	}
-	responsesRequest, err := orangeChatHistoryToResponses(cfg, &chatRequest, dropReasoning)
+	var rawRequest map[string]any
+	if err := decodeOpenAIJSONUseNumber(body, &rawRequest); err != nil {
+		return converted, fmt.Errorf("inspect legacy Responses fields: %w", err)
+	}
+	responsesRequest, err := orangeChatHistoryToResponses(cfg, &chatRequest, orangeDropLegacyReasoning(rawRequest, upstreamModel, target))
 	if err != nil {
 		return converted, fmt.Errorf("normalize legacy Responses messages: %w", err)
 	}
@@ -183,10 +188,6 @@ func convertLegacyResponsesMessages(cfg *config.Config, body []byte, dropReasoni
 		converted.reasoning = responsesRequest.Reasoning
 	}
 
-	var rawRequest map[string]any
-	if err := decodeOpenAIJSONUseNumber(body, &rawRequest); err != nil {
-		return converted, fmt.Errorf("inspect legacy Responses fields: %w", err)
-	}
 	converted.hasChatTools = hasChatStyleTools(rawRequest) || rawRequest["functions"] != nil
 	if converted.hasChatTools && len(responsesRequest.Tools) > 0 {
 		converted.tools = responsesRequest.Tools
