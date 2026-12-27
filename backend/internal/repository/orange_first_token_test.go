@@ -87,6 +87,8 @@ func TestOrangeFirstTokenRelay(t *testing.T) {
 			service.OrangeFinishForward(c, result)
 			d := result.OrangeFirstToken
 			require.NotNil(t, d)
+			require.NotNil(t, d.CompressionVerified)
+			require.True(t, *d.CompressionVerified)
 			require.NotNil(t, d.SentBytes)
 			require.Equal(t, <-wire, *d.SentBytes)
 			require.Equal(t, "HTTP/1.1", d.Protocol)

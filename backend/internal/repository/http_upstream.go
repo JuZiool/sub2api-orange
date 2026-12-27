@@ -161,6 +161,8 @@ type openAIHTTP2FallbackState struct {
 // 7. 代理变更时清空旧连接池，避免复用错误代理
 // 8. 账号并发数与连接池上限对应（账号隔离策略下）
 type httpUpstreamService struct {
+	orangePolicies *orangePolicyStore // Orange 特有：未装配时沿用域名 gzip。
+
 	cfg     *config.Config                  // 全局配置
 	mu      sync.RWMutex                    // 保护 clients map 的读写锁
 	clients map[string]*upstreamClientEntry // 客户端缓存池，key 由隔离策略决定
@@ -217,7 +219,7 @@ func (s *httpUpstreamService) Do(req *http.Request, proxyURL string, accountID i
 
 	// 执行请求（按配置对上游 JSON 请求体做 gzip 压缩）
 	client := s.httpClientForUpstreamRequest(entry.client, req)
-	client = s.httpClientWithGzip(client)
+	client = s.orangeRequestClient(client, req, accountID, proxyURL) // Orange 特有：账号未配置时沿用域名 gzip。
 	client = httpClientWithGrokAccessDeniedFallback(client)
 	resp, err := doUpstreamRequest(client, req, s.upstreamDrainTimeout())
 	if err != nil {
@@ -279,7 +281,7 @@ func (s *httpUpstreamService) DoWithTLS(req *http.Request, proxyURL string, acco
 	}
 
 	client := s.httpClientForUpstreamRequest(entry.client, req)
-	client = s.httpClientWithGzip(client)
+	client = s.orangeRequestClient(client, req, accountID, proxyURL) // Orange 特有：账号未配置时沿用域名 gzip。
 	client = httpClientWithGrokAccessDeniedFallback(client)
 	resp, err := doUpstreamRequest(client, req, s.upstreamDrainTimeout())
 	if err != nil {

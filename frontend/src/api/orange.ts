@@ -14,8 +14,24 @@
  */
 
 import { apiClient } from './client'
+import type { Endpoint, Mode, Report, StatsRow } from '@/features/upstream-compression/types'
 import type { FirstTokenDetail } from '@/features/usage-display/firstToken'
 import type { AdminChainResult, AdminChainUpdate, AdminKeyGroupContext, AdminKeysPage, OrangeAdminApiKey } from '@/features/admin-user-key-group-chain/types'
+
+// Orange 特有：账号级压缩与兼容性测试均由管理员主动操作。
+export function compressionAPI(id: number) {
+  const path = `/admin/orange/accounts/${id}/request-compression`
+  return {
+    read: async (endpoint: Endpoint, signal: AbortSignal) =>
+      (await apiClient.get<Report>(path, { params: { endpoint }, signal })).data,
+    apply: async (endpoint: Endpoint, mode: Mode, version: number, signal: AbortSignal) =>
+      (await apiClient.put<Report>(path, { endpoint, mode, version }, { signal })).data,
+    test: async (endpoint: Endpoint, mode: Mode, version: number, model: string, signal: AbortSignal) =>
+      (await apiClient.post<Report>(path + '/test', { endpoint, mode, version, model }, { signal, timeout: 85000 })).data,
+    stats: async (hours: number, signal: AbortSignal) =>
+      (await apiClient.get<StatsRow[]>(path + '/stats', { params: { hours }, signal })).data
+  }
+}
 
 // Orange 特有：仅管理员打开首字明细时查询，旧记录返回 null。
 export async function getOrangeFirstToken(id: number, signal?: AbortSignal): Promise<FirstTokenDetail | null> {

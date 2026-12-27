@@ -14,6 +14,9 @@ export interface FirstTokenDetail {
   other_in_flight: number
   switches: number
   attempts: number
+  compression_verified?: boolean | null
+  compression_reason?: string
+  compression_us?: number | null
 }
 
 export function firstTokenStages(d: FirstTokenDetail) {
@@ -30,6 +33,12 @@ export function firstTokenStages(d: FirstTokenDetail) {
     ...stage,
     percent: d.first_token_ms > 0 && stage.ms != null ? stage.ms * 100 / d.first_token_ms : 0
   }))
+}
+
+export function formatSeconds(ms: number | null) {
+  if (ms == null) return '—'
+  if (ms > 0 && ms < 1) return '<0.001 s'
+  return (ms / 1000).toFixed(3) + ' s'
 }
 
 export function formatBodySize(bytes: number | null) {

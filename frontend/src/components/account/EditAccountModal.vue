@@ -1921,6 +1921,9 @@
         <ProxySelector v-model="form.proxy_id" :proxies="proxies" />
       </div>
 
+      <!-- Orange 特有：仅支持的 API Key 账号显示，未配置时沿用域名压缩。 -->
+      <CompressionPanel v-if="show && account" :key="account.id" :account="account" :base-url="editBaseUrl" :key-changed="!!editApiKey" :proxy-id="form.proxy_id" />
+
       <UpstreamRequestIdHeaderField
         v-model="upstreamRequestIdHeader"
         :platform="account.platform"
@@ -3613,6 +3616,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 
 import { adminAPI } from '@/api/admin'
+import CompressionPanel from '@/features/upstream-compression/CompressionPanel.vue' // Orange 特有：仅展开后加载。
 import { SCHEDULING_THRESHOLD_PLATFORMS } from '@/api/admin/settings'
 import { useQuotaNotifyState } from '@/composables/useQuotaNotifyState'
 import type {

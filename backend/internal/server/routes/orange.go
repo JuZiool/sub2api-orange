@@ -68,6 +68,12 @@ func RegisterOrangeRoutes(
 		admin.GET("/orange/features", h.Setting.OrangeAdminGetFeatures)
 		// Orange 特有：仅管理员按需读取单条首字明细，未采集时返回空。
 		admin.GET("/orange/usage/:id/first-token", h.Usage.OrangeAdminFirstToken)
+		// Orange 特有：未配置账号压缩时沿用域名策略，只有主动测试才调用上游。
+		compression := admin.Group("/orange/accounts/:id/request-compression")
+		compression.GET("", h.Admin.Account.OrangeCompression("read"))
+		compression.PUT("", h.Admin.Account.OrangeCompression("apply"))
+		compression.POST("/test", panelRateLimiter.Heavy(), h.Admin.Account.OrangeCompression("test"))
+		compression.GET("/stats", h.Admin.Account.OrangeCompression("stats"))
 		admin.PUT("/orange/features", h.Setting.OrangeAdminUpdateFeatures)
 		// Orange 特有：后台免费发放、审计与设置，用户发包开关不影响后台。
 		admin.GET("/orange/lucky-packets/settings", h.Redeem.AdminPacketSettings)

@@ -1,0 +1,18 @@
+export default {
+  oc: {
+    title: 'Upstream request compression', hint: 'Test and configure by endpoint', endpoint: 'Upstream endpoint', mode: 'Compression policy',
+    current: 'Current policy', identity: 'Plain', zstd: 'Zstd', gzip: 'Gzip', off: 'Disable compression',
+    auto: 'Automatic (prefer Zstd)', inherit: 'System default', refresh: 'Refresh', loading: 'Loading…',
+    dirty: 'Save changes to the URL, key or proxy before testing.', stale: 'The upstream has changed. Test and apply again.',
+    model: 'Text model', modelHint: 'Enter an available model name', active: 'Enabled',
+    cost: 'A short fixed prompt may incur charges. Quick test sends plain JSON, then Zstd and, only on explicit rejection, Gzip. Up to 3 calls.',
+    test_auto: 'Quick test', test_gzip: 'Test Gzip', test_zstd: 'Test Zstd', testing: 'Checking request decoding…', stop: 'Stop',
+    passed: 'Passed', unknown: 'Inconclusive', rejected: 'Rejected', untested: 'Untested', paused: 'Paused until {time}',
+    apply: 'Apply policy', applied: 'Applied. Other instances may take about 15 seconds to sync.', recommend: 'Test passed. Apply the suggested policy to enable it.',
+    review: 'Could not verify support. Check the model, endpoint and response status.', failed: 'Action failed. Refresh and check the account, endpoint and model.',
+    policyHint: 'Only verified algorithms can be applied. Saved separately. System default preserves host Gzip rules. Disable skips both algorithms. Rejection pauses encoding without an extra retry.',
+    traffic: 'Account request body savings', day: 'Last 24 hours', week: 'Last 7 days', saved: 'Saved', empty: 'No verified samples',
+    samples: '{valid} verified · {compressed} compressed · {excluded} excluded',
+    scope: 'OpenAI HTTP streams with first-token records across this account. Excludes retries, account switches, incomplete samples, responses and network overhead.'
+  }
+}

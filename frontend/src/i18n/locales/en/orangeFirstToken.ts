@@ -1,5 +1,7 @@
 export default {
   orangeFirstToken: {
+    saved: 'Body savings', encodingTime: 'Encoding (in preparation)', skip: 'Skipped encoding',
+    reasons: { off: 'Disabled', paused: 'Paused', stale: 'Review settings', ineligible: 'Ineligible', size: 'Out of size range', busy: 'Busy', savings: 'Savings below 10%', error: 'Encoding failed' },
     title: 'Time to first token',
     loading: 'Loading details…',
     empty: 'No timing breakdown was captured for this request. Only recorded usage is available.',

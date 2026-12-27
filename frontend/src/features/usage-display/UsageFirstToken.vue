@@ -28,7 +28,7 @@
         <div v-for="s in stages" :key="s.key" class="flex items-center gap-2 py-0.5 tabular-nums">
           <span class="h-2 w-2 shrink-0 rounded-full" :class="s.color"></span>
           <span class="grow">{{ t('orangeFirstToken.' + s.key) }}</span>
-          <span class="font-medium text-white">{{ s.ms == null ? '—' : s.ms.toLocaleString() + ' ms' }}</span>
+          <span class="font-medium text-white">{{ formatSeconds(s.ms) }}</span>
           <span class="w-12 shrink-0 text-right text-slate-400">{{ s.ms == null || !detail.first_token_ms ? '—' : s.percent.toFixed(1) + '%' }}</span>
         </div>
       </template>
@@ -50,7 +50,7 @@ import { useI18n } from 'vue-i18n'
 import { getOrangeFirstToken } from '@/api/orange'
 import { getTooltipPosition } from '@/utils/floatingPanel'
 import type { AdminUsageLog } from '@/types'
-import { firstTokenStages, formatBodySize, type FirstTokenDetail } from './firstToken'
+import { firstTokenStages, formatBodySize, formatSeconds, type FirstTokenDetail } from './firstToken'
 
 const props = defineProps<{ row: AdminUsageLog; text: string; tone: string }>()
 const { t } = useI18n()
@@ -83,6 +83,14 @@ const fields = computed(() => {
       ['active', String(d.other_in_flight)],
       ['switches', String(d.switches)]
     )
+    if (d.compression_verified && d.request_bytes && d.sent_bytes != null) {
+      const saved = d.request_bytes - d.sent_bytes
+      rows.push(['saved', formatBodySize(saved) + ' · ' + (saved / d.request_bytes * 100).toFixed(1) + '%'])
+    }
+    if (d.compression_us != null) rows.push(['encodingTime', formatSeconds(d.compression_us / 1000)])
+    if (d.compression_reason && d.compression_reason !== 'compressed') {
+      rows.push(['skip', t('orangeFirstToken.reasons.' + d.compression_reason)])
+    }
   }
   return rows
 })

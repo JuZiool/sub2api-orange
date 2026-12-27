@@ -81,6 +81,9 @@
         />
       </div>
 
+      <!-- Orange 特有：仅支持的 API Key 账号显示，未配置时沿用域名压缩。 -->
+      <CompressionPanel v-if="show && account" :key="account.id" :account="account" :selected-model="selectedModelId" :disabled="status === 'connecting'" />
+
       <!-- Orange 特有：文本测试的自定义提示词输入（与下方媒体提示词字段按构造互斥）；无该配置时行为与上游一致 -->
       <OrangeAccountTestPromptField v-if="supportsTextPrompt" v-model="orangeTestPrompt" :disabled="status === 'connecting'" />
       <div v-if="supportsPromptInput" class="space-y-1.5">
@@ -379,6 +382,7 @@ import { OrangeAccountTestPromptField, useOrangeAccountTestPromptModal } from '@
 import { buildApiUrl } from '@/api/client'
 import { ADMIN_UI_REQUEST_HEADER } from '@/api/adminUIRequest'
 import { adminAPI } from '@/api/admin'
+import CompressionPanel from '@/features/upstream-compression/CompressionPanel.vue' // Orange 特有：仅展开后加载。
 import type { Account, ClaudeModel } from '@/types'
 
 const { t } = useI18n()

@@ -15,16 +15,16 @@ func (r *usageLogRepository) SaveOrangeFirstToken(ctx context.Context, row *serv
         INSERT INTO orange_first_token_detail (
             usage_log_id, first_token_ms, prepare_ms, connection_ms, write_ms, headers_ms, output_ms,
             request_bytes, sent_bytes, request_encoding, response_encoding, protocol, reused,
-            other_in_flight, switches, attempts
+            other_in_flight, switches, attempts, compression_us, compression_reason, compression_verified
         )
-        SELECT id, first_token_ms, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
+        SELECT id, first_token_ms, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
         FROM usage_logs WHERE request_id = $1 AND api_key_id = $2 AND created_at = $3
             AND account_id = $4 AND first_token_ms = $5
         ON CONFLICT (usage_log_id) DO NOTHING`,
 		row.RequestID, row.APIKeyID, row.CreatedAt, row.AccountID, d.FirstTokenMS,
 		d.PrepareMS, d.ConnectionMS, d.WriteMS, d.HeadersMS, d.OutputMS,
 		d.RequestBytes, d.SentBytes, d.RequestEncoding, d.ResponseEncoding, d.Protocol,
-		d.Reused, d.OtherInFlight, d.Switches, d.Attempts)
+		d.Reused, d.OtherInFlight, d.Switches, d.Attempts, d.CompressionUS, d.CompressionReason, d.CompressionVerified)
 	return err
 }
 
@@ -33,11 +33,11 @@ func (r *usageLogRepository) GetOrangeFirstToken(ctx context.Context, id int64) 
 	err := scanSingleRow(ctx, r.sql, `
         SELECT first_token_ms, prepare_ms, connection_ms, write_ms, headers_ms, output_ms,
                request_bytes, sent_bytes, request_encoding, response_encoding, protocol, reused,
-               other_in_flight, switches, attempts
+               other_in_flight, switches, attempts, compression_us, coalesce(compression_reason,''), compression_verified
         FROM orange_first_token_detail WHERE usage_log_id = $1`, []any{id},
 		&d.FirstTokenMS, &d.PrepareMS, &d.ConnectionMS, &d.WriteMS, &d.HeadersMS, &d.OutputMS,
 		&d.RequestBytes, &d.SentBytes, &d.RequestEncoding, &d.ResponseEncoding, &d.Protocol,
-		&d.Reused, &d.OtherInFlight, &d.Switches, &d.Attempts)
+		&d.Reused, &d.OtherInFlight, &d.Switches, &d.Attempts, &d.CompressionUS, &d.CompressionReason, &d.CompressionVerified)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

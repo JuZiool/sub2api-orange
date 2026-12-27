@@ -41,7 +41,7 @@ describe('Orange first token details', () => {
       await flushPromises()
       expect(getOrangeFirstToken).toHaveBeenCalledWith(52, expect.any(AbortSignal))
       const content = popup()?.textContent
-      for (const value of ['12.38s', '6,320 ms', '51.1%', '242,581 tokens', '3,281 tokens', '39.1 KiB → 145 B', 'gzip / 未压缩', 'HTTP/2 · 复用']) {
+      for (const value of ['12.38s', '6.320 s', '51.1%', '242,581 tokens', '3,281 tokens', '39.1 KiB → 145 B', 'gzip / 未压缩', 'HTTP/2 · 复用']) {
         expect(content).toContain(value)
       }
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
@@ -94,6 +94,19 @@ describe('Orange first token details', () => {
       resolveLate(example)
       await flushPromises()
       expect(popup()?.textContent).toContain('没有分段数据')
+    } finally { w.unmount() }
+  })
+
+  it('uses seconds including millisecond precision and keeps encoding time separate', async () => {
+    vi.mocked(getOrangeFirstToken).mockResolvedValue({ ...example, headers_ms: 6514, output_ms: 2, connection_ms: 0,
+      compression_verified: true, compression_us: 345, sent_bytes: 15000 })
+    const w = render()
+    try {
+      await w.get('button').trigger('click')
+      await flushPromises()
+      const content = popup()?.textContent
+      for (const value of ['6.514 s', '0.002 s', '0.000 s', '<0.001 s', '62.5%']) expect(content).toContain(value)
+      expect(content).not.toContain(' ms')
     } finally { w.unmount() }
   })
 

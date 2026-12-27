@@ -14,27 +14,31 @@ import (
 
 // OrangeFirstTokenDetail 仅保留耗时、计数和白名单枚举。nil 表示该阶段未观测到。
 type OrangeFirstTokenDetail struct {
-	FirstTokenMS     int    `json:"first_token_ms"`
-	PrepareMS        *int   `json:"prepare_ms"`
-	ConnectionMS     *int   `json:"connection_ms"`
-	WriteMS          *int   `json:"write_ms"`
-	HeadersMS        *int   `json:"headers_ms"`
-	OutputMS         *int   `json:"output_ms"`
-	RequestBytes     *int64 `json:"request_bytes"`
-	SentBytes        *int64 `json:"sent_bytes"`
-	RequestEncoding  string `json:"request_encoding"`
-	ResponseEncoding string `json:"response_encoding"`
-	Protocol         string `json:"protocol"`
-	Reused           *bool  `json:"reused"`
-	OtherInFlight    int    `json:"other_in_flight"`
-	Switches         int    `json:"switches"`
-	Attempts         int    `json:"attempts"`
+	FirstTokenMS        int    `json:"first_token_ms"`
+	PrepareMS           *int   `json:"prepare_ms"`
+	ConnectionMS        *int   `json:"connection_ms"`
+	WriteMS             *int   `json:"write_ms"`
+	HeadersMS           *int   `json:"headers_ms"`
+	OutputMS            *int   `json:"output_ms"`
+	RequestBytes        *int64 `json:"request_bytes"`
+	SentBytes           *int64 `json:"sent_bytes"`
+	RequestEncoding     string `json:"request_encoding"`
+	ResponseEncoding    string `json:"response_encoding"`
+	Protocol            string `json:"protocol"`
+	Reused              *bool  `json:"reused"`
+	OtherInFlight       int    `json:"other_in_flight"`
+	Switches            int    `json:"switches"`
+	Attempts            int    `json:"attempts"`
+	CompressionUS       *int64 `json:"compression_us"`
+	CompressionReason   string `json:"compression_reason"`
+	CompressionVerified *bool  `json:"compression_verified"`
 }
 
 const orangeForwardKey = "orange.first_token.forward"
 
 type orangeForwardState struct {
 	accountID                 int64
+	repeated                  bool
 	switches, other, attempts int
 	start                     time.Time
 	trace                     *orangeHTTPTrace
@@ -68,6 +72,7 @@ func OrangeTrackForward(c *gin.Context, accountID int64, stream bool) func() {
 		state := &orangeForwardState{accountID: accountID, other: other}
 		if prev := orangeForward(c); prev != nil {
 			state.switches = prev.switches
+			state.repeated = true
 			if prev.accountID != accountID {
 				state.switches++
 			}
@@ -97,6 +102,8 @@ type orangeHTTPTrace struct {
 	mu                       sync.Mutex
 	get, got, wrote, headers time.Time
 	connections              int
+	writes                   int
+	unverified               bool
 	detail                   OrangeFirstTokenDetail
 }
 
@@ -117,6 +124,7 @@ func orangeTraceUpstream(c *gin.Context, req *http.Request) *http.Request {
 	state.trace = t
 	state.attempts++
 	t.detail.RequestBytes = orangeRequestBytes(req)
+	t.unverified = state.repeated || orangeEncoding(req.Header.Get("Content-Encoding")) != "identity"
 	trace := &httptrace.ClientTrace{
 		GetConn: func(string) {
 			t.mu.Lock()
@@ -133,11 +141,13 @@ func orangeTraceUpstream(c *gin.Context, req *http.Request) *http.Request {
 			t.detail.Reused = &reused
 		},
 		WroteRequest: func(info httptrace.WroteRequestInfo) {
-			if info.Err != nil {
-				return
-			}
 			t.mu.Lock()
 			defer t.mu.Unlock()
+			t.writes++
+			if info.Err != nil {
+				t.unverified = true
+				return
+			}
 			t.wrote = time.Now()
 		},
 	}
@@ -156,6 +166,21 @@ func orangeEncoding(header string) string {
 	}
 }
 
+// OrangeRecordCompression 单列准备阶段内的编码耗时，不重复累加首字耗时。
+func OrangeRecordCompression(req *http.Request, reason string, us *int64) {
+	t, _ := req.Context().Value(orangeTraceKey{}).(*orangeHTTPTrace)
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.detail.CompressionReason = reason
+	t.detail.CompressionUS = us
+	if reason == "error" || reason == "ineligible" {
+		t.unverified = true
+	}
+}
+
 // OrangeObserveHeaders 在解压可能阻塞前调用。取最终传输请求，包含按域名启用的 gzip。
 func OrangeObserveHeaders(req *http.Request, resp *http.Response) {
 	if req == nil || resp == nil {
@@ -168,6 +193,9 @@ func OrangeObserveHeaders(req *http.Request, resp *http.Response) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.headers = time.Now()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || resp.Request == nil || resp.Request.Response != nil {
+		t.unverified = true
+	}
 	if sent := resp.Request; sent != nil {
 		t.detail.SentBytes = orangeRequestBytes(sent)
 		t.detail.RequestEncoding = orangeEncoding(sent.Header.Get("Content-Encoding"))
@@ -213,6 +241,10 @@ func (s *orangeForwardState) snapshot(total int) *OrangeFirstTokenDetail {
 	if t.connections > 1 {
 		d.Attempts += t.connections - 1
 	}
+	verified := !t.unverified && t.writes == 1 && t.connections == 1 && d.Attempts == 1 && d.Switches == 0 && !t.wrote.IsZero() && !t.wrote.After(t.headers) &&
+		d.RequestBytes != nil && d.SentBytes != nil && *d.RequestBytes > 0 && *d.SentBytes > 0 && *d.SentBytes <= *d.RequestBytes &&
+		(d.RequestEncoding == "gzip" || d.RequestEncoding == "zstd" || (d.RequestEncoding == "identity" && *d.RequestBytes == *d.SentBytes))
+	d.CompressionVerified = &verified
 	// 先将累计时刻取整，再作差。缺失或逆序的相邻时刻不估算，余量由 UI 单列。
 	delta := func(a, b time.Time) *int {
 		if a.Before(s.start) || b.Before(a) || b.After(t.headers) {
