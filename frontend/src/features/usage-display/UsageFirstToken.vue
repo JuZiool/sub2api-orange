@@ -73,6 +73,7 @@ const fields = computed(() => {
     ['uncached', uncached.toLocaleString() + ' tokens']
   ]
   const d = detail.value
+  if (!props.admin && d) rows.push(['requestSize', formatBodySize(d.request_bytes)])
   if (props.admin && d && 'protocol' in d) {
     const reuse = d.reused == null ? '' : ' · ' + t(d.reused ? 'orangeFirstToken.reused' : 'orangeFirstToken.fresh')
     rows.push(

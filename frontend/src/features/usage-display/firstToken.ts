@@ -1,4 +1,4 @@
-// Orange 特有：个人页面仅接收耗时，管理员页面额外读取传输诊断。
+// Orange 特有：个人页面只接收耗时和请求体大小，管理员页面额外读取传输诊断。
 export interface FirstTokenTiming {
   first_token_ms: number
   prepare_ms: number | null
@@ -6,10 +6,10 @@ export interface FirstTokenTiming {
   write_ms: number | null
   headers_ms: number | null
   output_ms: number | null
+  request_bytes: number | null
 }
 
 export interface FirstTokenDetail extends FirstTokenTiming {
-  request_bytes: number | null
   sent_bytes: number | null
   request_encoding: string
   response_encoding: string

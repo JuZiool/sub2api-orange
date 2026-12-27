@@ -45,6 +45,7 @@ describe('Orange first token details', () => {
       const content = popup()?.textContent
       for (const label of ['网关处理', '连接上游', '发送上游请求', '等待上游响应', '等待首字输出']) expect(content).toContain(label)
       expect(content).not.toContain('耗时最长')
+      expect(content).not.toContain('请求体大小')
       for (const value of ['12.38s', '6.320 s', '51.1%', '242,581 tokens', '3,281 tokens', '39.1 KiB → 145 B', 'gzip / 未压缩', 'HTTP/2 · 复用']) {
         expect(content).toContain(value)
       }
@@ -61,7 +62,8 @@ describe('Orange first token details', () => {
 
   it('explains personal timings and highlights the longest step without showing internal diagnostics', async () => {
     vi.mocked(getMyOrangeFirstToken).mockResolvedValue({
-      first_token_ms: 12380, prepare_ms: 80, connection_ms: 0, write_ms: 210, headers_ms: 12088, output_ms: 2
+      first_token_ms: 12380, prepare_ms: 80, connection_ms: 0, write_ms: 210, headers_ms: 12088, output_ms: 2,
+      request_bytes: 10800000
     })
     const w = render('zh', false)
     try {
@@ -77,7 +79,8 @@ describe('Orange first token details', () => {
         expect(content).toContain(zh.orangeFirstToken.explain[key])
       }
       expect(content).toMatch(/等待上游响应\s*耗时最长/)
-      expect(content).not.toMatch(/换号次数|同账号其他在途|上游连接|请求体|压缩/)
+      expect(content).toMatch(/请求体大小\s*10\.30 MiB/)
+      expect(content).not.toMatch(/换号次数|同账号其他在途|上游连接|原始 → 发送|压缩/)
     } finally { w.unmount() }
   })
 
@@ -94,14 +97,28 @@ describe('Orange first token details', () => {
       await w.get('button').trigger('click')
       await flushPromises()
       expect(popup()?.textContent).toContain(zh.orangeFirstToken.userEmpty)
+      expect(popup()?.textContent).not.toContain('请求体大小')
       expect(popup()?.textContent).not.toContain('换号次数')
       expect(getOrangeFirstToken).toHaveBeenCalledTimes(1)
     } finally { w.unmount() }
   })
 
+  it.each([[null, '—'], [0, '0 B'], [4096, '4.0 KiB']] as const)('formats a personal request of %s bytes', async (bytes, expected) => {
+    vi.mocked(getMyOrangeFirstToken).mockResolvedValue({ ...example, request_bytes: bytes })
+    const w = render('en', false)
+    try {
+      await w.get('button').trigger('click')
+      await flushPromises()
+      const label = Array.from(popup()!.querySelectorAll('dt')).find(dt => dt.textContent === 'Request body size')
+      expect(label?.nextElementSibling?.textContent).toBe(expected)
+      expect(popup()?.textContent).not.toContain('145 B')
+    } finally { w.unmount() }
+  })
+
   it.each([null, 6000])('does not highlight partial or tied timings (headers %s)', async headers => {
     vi.mocked(getMyOrangeFirstToken).mockResolvedValue({
-      first_token_ms: 12380, prepare_ms: 180, connection_ms: 0, write_ms: 6000, headers_ms: headers, output_ms: 200
+      first_token_ms: 12380, prepare_ms: 180, connection_ms: 0, write_ms: 6000, headers_ms: headers, output_ms: 200,
+      request_bytes: null
     })
     const w = render('en', false)
     try {

@@ -26,6 +26,7 @@ export default {
     userNote: '从本站开始转发时计时，不含此前的排队时间。“—”表示该步骤没有记录。',
     context: '上下文',
     uncached: '未缓存输入',
+    requestSize: '请求体大小',
     request: '请求体 · 原始 → 发送',
     encoding: '压缩 · 请求 / 响应',
     transport: '上游连接',

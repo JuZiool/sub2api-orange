@@ -1,4 +1,4 @@
-// Orange 特有：个人用量只读取耗时，不加载账号、传输和压缩诊断。
+// Orange 特有：个人用量只读取耗时和本站压缩前的请求体大小。
 package service
 
 import (
@@ -8,12 +8,13 @@ import (
 )
 
 type OrangeUserFirstToken struct {
-	FirstTokenMS int  `json:"first_token_ms"`
-	PrepareMS    *int `json:"prepare_ms"`
-	ConnectionMS *int `json:"connection_ms"`
-	WriteMS      *int `json:"write_ms"`
-	HeadersMS    *int `json:"headers_ms"`
-	OutputMS     *int `json:"output_ms"`
+	FirstTokenMS int    `json:"first_token_ms"`
+	PrepareMS    *int   `json:"prepare_ms"`
+	ConnectionMS *int   `json:"connection_ms"`
+	WriteMS      *int   `json:"write_ms"`
+	HeadersMS    *int   `json:"headers_ms"`
+	OutputMS     *int   `json:"output_ms"`
+	RequestBytes *int64 `json:"request_bytes"`
 }
 
 type orangeUserFirstTokenReader interface {

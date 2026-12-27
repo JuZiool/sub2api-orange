@@ -25,11 +25,12 @@ func TestOrangeUserFirstToken(t *testing.T) {
 		CREATE TABLE usage_logs (id INTEGER PRIMARY KEY, user_id INTEGER);
 		CREATE TABLE orange_first_token_detail (
 			usage_log_id INTEGER PRIMARY KEY, first_token_ms INTEGER, prepare_ms INTEGER,
-			connection_ms INTEGER, write_ms INTEGER, headers_ms INTEGER, output_ms INTEGER, switches INTEGER);
+			connection_ms INTEGER, write_ms INTEGER, headers_ms INTEGER, output_ms INTEGER,
+			switches INTEGER, request_bytes BIGINT, sent_bytes BIGINT);
 		INSERT INTO usage_logs VALUES (10, 21), (11, 22), (12, 21);
 		INSERT INTO orange_first_token_detail VALUES
-			(10, 8717, 175, 0, 184, 8356, 2, 4),
-			(11, 900, NULL, 100, 100, 400, 200, 1);`)
+			(10, 8717, 175, 0, 184, 8356, 2, 4, 10800000, 10378860),
+			(11, 900, NULL, 100, 100, 400, 200, 1, NULL, 1024);`)
 	require.NoError(t, err)
 	repo := repository.NewUsageLogRepository(nil, db)
 	h := &UsageHandler{usageService: service.NewUsageService(repo, nil, nil, nil)}
@@ -50,11 +51,13 @@ func TestOrangeUserFirstToken(t *testing.T) {
 		read(21, id, http.StatusBadRequest)
 	}
 	require.JSONEq(t, `{"detail":{"first_token_ms":8717,"prepare_ms":175,"connection_ms":0,
-		"write_ms":184,"headers_ms":8356,"output_ms":2}}`, gjson.Get(read(21, "10", 200), "data").Raw)
+		"write_ms":184,"headers_ms":8356,"output_ms":2,"request_bytes":10800000}}`, gjson.Get(read(21, "10", 200), "data").Raw)
 	for _, id := range []string{"11", "12", "99"} {
 		require.JSONEq(t, `{"detail":null}`, gjson.Get(read(21, id, 200), "data").Raw)
 	}
-	require.Equal(t, "null", gjson.Get(read(22, "11", 200), "data.detail.prepare_ms").Raw)
+	missing := gjson.Get(read(22, "11", 200), "data.detail")
+	require.Equal(t, "null", missing.Get("prepare_ms").Raw)
+	require.Equal(t, "null", missing.Get("request_bytes").Raw)
 	require.NoError(t, db.Close())
 	require.NotContains(t, read(21, "10", 500), "database is closed")
 }

@@ -26,6 +26,7 @@ export default {
     userNote: 'Timing starts when we begin forwarding, after any queueing. A dash means the step was not measured.',
     context: 'Context',
     uncached: 'Uncached input',
+    requestSize: 'Request body size',
     request: 'Body · original → sent',
     encoding: 'Compression · request / response',
     transport: 'Upstream connection',
