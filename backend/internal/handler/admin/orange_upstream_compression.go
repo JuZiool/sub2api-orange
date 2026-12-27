@@ -45,7 +45,7 @@ func (h *AccountHandler) OrangeCompression(action string) gin.HandlerFunc {
 		case errors.Is(err, service.ErrOrangeCompressionBusy):
 			response.Error(c, 429, "A compression test is already running.")
 		case errors.Is(err, service.ErrOrangeCompressionInput):
-			response.BadRequest(c, "Check the saved account, endpoint, model and test results.")
+			response.BadRequest(c, "Check the account, endpoint and compression policy. A model is required only for testing.")
 		default:
 			response.InternalError(c, "Compression service unavailable")
 		}

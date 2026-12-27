@@ -18,7 +18,7 @@
           <strong class="text-primary-700 dark:text-primary-300">{{ t('oc.saved') }} {{ size(total.saved) }} · {{ total.percent }}</strong>
         </div>
         <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-primary-100 dark:bg-dark-600">
-          <div class="h-full rounded-full bg-primary-500" :style="{ width: total.percent }"></div>
+            <div class="h-full rounded-full bg-primary-500" :style="{ width: (total.saved / total.raw * 100) + '%' }"></div>
         </div>
       </div>
       <p v-else>{{ t('oc.empty') }}</p>

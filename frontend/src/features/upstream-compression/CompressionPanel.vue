@@ -27,7 +27,17 @@
               <span :class="passed(code) ? 'text-emerald-600 dark:text-emerald-400' : ''">{{ state(policy.results[code]) }}</span>
             </div>
           </div>
-          <div class="space-y-2">
+          <div class="flex flex-wrap gap-2">
+            <select v-model="mode" :disabled="busy" class="input min-w-0 flex-1" :aria-label="t('oc.mode')">
+              <option v-for="key in modes" :key="key" :value="key" :disabled="!allowed(key)">{{ t('oc.' + key) }}</option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" :disabled="busy || !allowed(mode) || disabled"
+              @click="run('apply', mode)">{{ t('oc.apply') }}</button>
+          </div>
+          <p class="text-xs leading-5 text-gray-500 dark:text-dark-300">{{ t('oc.policyHint') }}</p>
+          <p v-if="codecs.some(code => !canEnable(code))" class="text-xs text-amber-600">{{ t('oc.blocked') }}</p>
+          <details class="space-y-2 text-xs">
+            <summary class="cursor-pointer font-medium">{{ t('oc.optionalTest') }}</summary>
             <label class="flex flex-col gap-1 text-xs font-medium">
               {{ t('oc.model') }}
               <input v-model.trim="model" class="input" maxlength="256" :placeholder="t('oc.modelHint')" :disabled="busy" @keydown.enter.prevent />
@@ -42,15 +52,7 @@
               <span>{{ t('oc.' + row.encoding) }} · {{ t('oc.' + row.result) }} {{ row.status || '' }}</span>
               <span>{{ row.raw }} B → {{ row.sent ? row.sent + ' B' : '—' }}</span>
             </div>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <select v-model="mode" :disabled="busy" class="input min-w-0 flex-1" :aria-label="t('oc.mode')">
-              <option v-for="key in modes" :key="key" :value="key" :disabled="!allowed(key)">{{ t('oc.' + key) }}</option>
-            </select>
-            <button type="button" class="btn btn-primary btn-sm" :disabled="busy || !allowed(mode) || disabled"
-              @click="run('apply', mode)">{{ t('oc.apply') }}</button>
-          </div>
-          <p class="text-xs leading-5 text-gray-500 dark:text-dark-300">{{ t('oc.policyHint') }}</p>
+          </details>
         </template>
         <CompressionStats v-if="account?.platform === 'openai'" :account-id="account.id" />
       </template>
@@ -100,7 +102,11 @@ const busy = ref(false)
 const report = ref<Report>()
 const policy = computed(() => report.value?.policy)
 const passed = (code: Codec) => policy.value?.results[code].result === 'passed'
-const allowed = (key: Mode) => key === 'off' || key === 'inherit' || (key === 'auto' ? codecs.some(passed) : passed(key))
+function canEnable(code: Codec) {
+  const c = policy.value?.results[code]
+  return !!c && (passed(code) || (!c.rejected && (!c.result || c.result === 'unknown')))
+}
+const allowed = (key: Mode) => key === 'off' || key === 'inherit' || (key === 'auto' ? codecs.some(canEnable) : canEnable(key))
 const tested = (c: CodecState) => c.tested_at ? new Date(c.tested_at * 1000).toLocaleString() : '—'
 function state(c: CodecState) {
   if (c.rejected && c.result !== 'passed') return t('oc.rejected')
@@ -114,7 +120,7 @@ function stop() {
   message.value = ''
 }
 function toggle(e: Event) {
-  opened.value = (e.target as HTMLDetailsElement).open
+  opened.value = (e.currentTarget as HTMLDetailsElement).open
 }
 async function run(action: 'test' | 'apply' | 'read', choice: Mode = 'auto') {
   if (!props.account || dirty.value || !opened.value) return

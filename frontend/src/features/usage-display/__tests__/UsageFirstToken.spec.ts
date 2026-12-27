@@ -110,6 +110,21 @@ describe('Orange first token details', () => {
     } finally { w.unmount() }
   })
 
+  it.each([
+    ['compressed', 39999, '1 B · <0.1%'],
+    ['not_smaller', 40000, '压缩后未变小'],
+    ['savings', 40000, '节省不足 10%（旧策略）']
+  ] as const)('displays %s without rewriting older compression decisions', async (reason, sent, expected) => {
+    vi.mocked(getOrangeFirstToken).mockResolvedValue({ ...example, compression_verified: true,
+      compression_reason: reason, sent_bytes: sent, request_encoding: sent === 40000 ? 'identity' : 'zstd' })
+    const w = render()
+    try {
+      await w.get('button').trigger('click')
+      await flushPromises()
+      expect(popup()?.textContent).toContain(expected)
+    } finally { w.unmount() }
+  })
+
   it('separates missing time, zero and retries', () => {
     const stages = firstTokenStages({ ...example, write_ms: null, attempts: 2 })
     expect(stages[0].key).toBe('retry')

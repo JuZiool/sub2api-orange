@@ -41,6 +41,12 @@ export function formatSeconds(ms: number | null) {
   return (ms / 1000).toFixed(3) + ' s'
 }
 
+export function formatSavingsPercent(saved: number, raw: number) {
+  if (!raw) return '—'
+  const percent = saved / raw * 100
+  return percent > 0 && percent < 0.1 ? '<0.1%' : percent.toFixed(1) + '%'
+}
+
 export function formatBodySize(bytes: number | null) {
   if (bytes == null) return '—'
   if (bytes < 1024) return `${bytes} B`

@@ -1,7 +1,7 @@
 export default {
   orangeFirstToken: {
     saved: '请求体节省', encodingTime: '压缩耗时（含在准备中）', skip: '跳过压缩',
-    reasons: { off: '账号已禁用', paused: '算法已暂停', stale: '配置需复核', ineligible: '请求不适用', size: '体积超出范围', busy: '压缩资源繁忙', savings: '节省不足 10%', error: '本地编码失败' },
+    reasons: { off: '账号已禁用', paused: '算法已暂停', stale: '配置需复核', ineligible: '请求不适用', size: '体积超出范围', busy: '压缩资源繁忙', savings: '节省不足 10%（旧策略）', not_smaller: '压缩后未变小', error: '本地编码失败' },
     title: '首字耗时明细',
     loading: '正在读取明细…',
     empty: '这条记录没有分段数据。历史记录和未采集的链路仅显示已有用量。',

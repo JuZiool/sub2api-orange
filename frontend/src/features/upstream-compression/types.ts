@@ -1,3 +1,5 @@
+import { formatSavingsPercent } from '@/features/usage-display/firstToken'
+
 export type Endpoint = 'responses' | 'chat' | 'messages'
 export type Codec = 'zstd' | 'gzip'
 export type Mode = 'inherit' | 'off' | 'auto' | Codec
@@ -38,6 +40,6 @@ export function summarize(rows: StatsRow[]) {
     if (row.encoding !== 'identity') total.compressed += row.count
   }
   total.saved = total.raw - total.sent
-  if (total.raw) total.percent = (total.saved / total.raw * 100).toFixed(1) + '%'
+  total.percent = formatSavingsPercent(total.saved, total.raw)
   return total
 }

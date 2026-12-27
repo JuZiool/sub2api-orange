@@ -50,7 +50,7 @@ import { useI18n } from 'vue-i18n'
 import { getOrangeFirstToken } from '@/api/orange'
 import { getTooltipPosition } from '@/utils/floatingPanel'
 import type { AdminUsageLog } from '@/types'
-import { firstTokenStages, formatBodySize, formatSeconds, type FirstTokenDetail } from './firstToken'
+import { firstTokenStages, formatBodySize, formatSavingsPercent, formatSeconds, type FirstTokenDetail } from './firstToken'
 
 const props = defineProps<{ row: AdminUsageLog; text: string; tone: string }>()
 const { t } = useI18n()
@@ -85,7 +85,7 @@ const fields = computed(() => {
     )
     if (d.compression_verified && d.request_bytes && d.sent_bytes != null) {
       const saved = d.request_bytes - d.sent_bytes
-      rows.push(['saved', formatBodySize(saved) + ' · ' + (saved / d.request_bytes * 100).toFixed(1) + '%'])
+      rows.push(['saved', formatBodySize(saved) + ' · ' + formatSavingsPercent(saved, d.request_bytes)])
     }
     if (d.compression_us != null) rows.push(['encodingTime', formatSeconds(d.compression_us / 1000)])
     if (d.compression_reason && d.compression_reason !== 'compressed') {

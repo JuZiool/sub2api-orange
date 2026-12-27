@@ -47,8 +47,12 @@ func orangeRead(data []byte, code string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		defer r.Close()
-		return io.ReadAll(r)
+		plain, readErr := io.ReadAll(r)
+		closeErr := r.Close()
+		if readErr != nil {
+			return nil, readErr
+		}
+		return plain, closeErr
 	case "zstd":
 		dec, err := zstd.NewReader(nil)
 		if err != nil {
@@ -69,7 +73,7 @@ func TestOrangeCompressionBoundaries(t *testing.T) {
 		require.Equal(t, "compressed", reason)
 		require.NotNil(t, duration)
 		require.NotSame(t, req, wire)
-		require.Empty(t, wire.Header["content-length"])
+		require.NotContains(t, wire.Header, "content-length")
 		require.Empty(t, req.Header.Get("Content-Encoding"))
 		replay, err := wire.GetBody()
 		require.NoError(t, err)
@@ -116,7 +120,43 @@ func TestOrangeCompressionBoundaries(t *testing.T) {
 	for _, code := range []string{"gzip", "zstd"} {
 		got, why, _ := orangeEncodeRequest(req, code, false)
 		require.Same(t, req, got)
-		require.Equal(t, "savings", why)
+		require.Equal(t, "not_smaller", why)
+	}
+	require.Zero(t, orangeEncodingReserved.Load())
+}
+
+func TestOrangeCompressionStrictSizeLimit(t *testing.T) {
+	const n = upstreamGzipMinBodyBytes
+	out := &orangeOutput{data: make([]byte, 0, orangeOutputLimit(n, false)), ctx: context.Background()}
+	written, err := out.Write(make([]byte, n-1))
+	require.NoError(t, err)
+	require.Equal(t, n-1, written)
+	_, err = out.Write([]byte{1})
+	require.ErrorIs(t, err, io.ErrShortBuffer)
+	require.Len(t, out.data, n-1)
+	require.Greater(t, orangeOutputLimit(n, true), int64(n))
+	require.LessOrEqual(t, orangeOutputLimit(upstreamGzipMaxBodyBytes, false)+orangeChunk, int64(orangeBufferBudget))
+}
+
+func TestOrangeCompressionSmallSavings(t *testing.T) {
+	// 用大段低重复率数据模拟仅少量可压缩的请求体。
+	data := make([]byte, 64<<10)
+	_, err := rand.Read(data[4096:])
+	require.NoError(t, err)
+	for _, code := range []string{"gzip", "zstd"} {
+		t.Run(code, func(t *testing.T) {
+			req := orangeReq(t, "https://example.test/responses", data)
+			wire, reason, _ := orangeEncodeRequest(req, code, false)
+			require.Equal(t, "compressed", reason)
+			require.Less(t, wire.ContentLength, req.ContentLength)
+			require.Greater(t, wire.ContentLength, req.ContentLength*9/10)
+			encoded, err := io.ReadAll(wire.Body)
+			require.NoError(t, err)
+			require.NoError(t, wire.Body.Close())
+			decoded, err := orangeRead(encoded, code)
+			require.NoError(t, err)
+			require.Equal(t, data, decoded)
+		})
 	}
 	require.Zero(t, orangeEncodingReserved.Load())
 }
@@ -160,7 +200,7 @@ func TestOrangeCompressionTransport(t *testing.T) {
 				request.Header.Set("Authorization", "Bearer "+tc.token)
 				resp, err := send(request)
 				require.NoError(t, err)
-				resp.Body.Close()
+				require.NoError(t, resp.Body.Close())
 				require.Equal(t, tc.code, <-received)
 			}
 		})
@@ -187,7 +227,7 @@ func TestOrangeCompressionRejection(t *testing.T) {
 			st := orangeFixture(req, "zstd")
 			db, mock, err := sqlmock.New()
 			require.NoError(t, err)
-			defer db.Close()
+			defer func() { _ = db.Close() }()
 			st.db = db
 			if status == 415 {
 				mock.ExpectExec("UPDATE orange_upstream_compression").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -197,7 +237,7 @@ func TestOrangeCompressionRejection(t *testing.T) {
 			resp, err := client.Do(req)
 			require.NoError(t, err)
 			raw, err := io.ReadAll(resp.Body)
-			resp.Body.Close()
+			require.NoError(t, resp.Body.Close())
 			require.NoError(t, err)
 			require.Equal(t, "original response", string(raw))
 			require.Equal(t, int32(1), calls.Load())
@@ -222,7 +262,7 @@ func TestOrangeCompressionRedirectAndCancel(t *testing.T) {
 	}))
 	defer other.Close()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, other.URL+"/responses", 307)
+		http.Redirect(w, r, other.URL+"/responses", http.StatusTemporaryRedirect)
 	}))
 	defer srv.Close()
 	req := orangeReq(t, srv.URL+"/responses", bytes.Repeat([]byte("a"), 30000))
@@ -230,7 +270,7 @@ func TestOrangeCompressionRedirectAndCancel(t *testing.T) {
 	client := up.orangeRequestClient(srv.Client(), req, 1, "")
 	resp, err := client.Do(req)
 	require.NoError(t, err)
-	resp.Body.Close()
+	require.NoError(t, resp.Body.Close())
 	require.Equal(t, int32(1), hits.Load())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -242,10 +282,10 @@ func TestOrangeCompressionRedirectAndCancel(t *testing.T) {
 func TestOrangeCompressionLockAndPolicyCAS(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	defer rdb.Close()
+	defer func() { require.NoError(t, rdb.Close()) }()
 	st := &orangePolicyStore{db: db, redis: rdb, policies: map[orangePolicyKey]service.OrangeCompressionPolicy{}}
 	ctx := context.Background()
 	release, err := st.ClaimProbe(ctx, 9)
@@ -295,6 +335,45 @@ func (a *orangeProbeStub) CompressionStats(context.Context, int64, int) ([]servi
 	return nil, nil
 }
 
+func TestOrangeCompressionApplyWithoutProbe(t *testing.T) {
+	for _, tc := range []struct{ endpoint, platform, mode, codec string }{
+		{"responses", "openai", "auto", "zstd"},
+		{"chat", "openai", "zstd", "zstd"},
+		{"messages", "anthropic", "gzip", "gzip"},
+	} {
+		t.Run(tc.endpoint, func(t *testing.T) {
+			cfg := &config.Config{}
+			cfg.Security.URLAllowlist.AllowInsecureHTTP = true
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				calls.Add(1)
+				w.WriteHeader(http.StatusBadRequest)
+			}))
+			defer srv.Close()
+			a := &service.Account{ID: 1, Type: "apikey", Platform: tc.platform, Credentials: map[string]any{"base_url": srv.URL, "api_key": "local-test"}}
+			up := &orangeProbeStub{HTTPUpstream: NewHTTPUpstream(cfg)}
+			svc := service.NewAccountTestService(orangeAccountStub{account: a}, nil, nil, nil, nil, up, cfg, nil)
+			ctx := context.Background()
+			in := service.OrangeCompressionInput{Endpoint: tc.endpoint, Mode: tc.mode}
+			result, err := svc.OrangeCompression(ctx, 1, "apply", in)
+			require.NoError(t, err)
+			require.Empty(t, result.Attempts)
+			require.Equal(t, tc.codec, result.Policy.Coding(time.Now()))
+			in.Version = result.Policy.Version
+			saved, err := svc.OrangeCompression(ctx, 1, "read", in)
+			require.NoError(t, err)
+			require.Equal(t, result.Policy, saved.Policy)
+			state := saved.Policy.Results.Codec(tc.codec)
+			require.True(t, state.Enabled)
+			require.Empty(t, state.Result)
+			require.Zero(t, state.TestedAt)
+			_, err = svc.OrangeCompression(ctx, 1, "test", in)
+			require.ErrorIs(t, err, service.ErrOrangeCompressionInput)
+			require.Zero(t, calls.Load())
+		})
+	}
+}
+
 func TestOrangeCompressionProbeFlow(t *testing.T) {
 	for _, tc := range []struct {
 		endpoint, platform, stream string
@@ -336,8 +415,6 @@ func TestOrangeCompressionProbeFlow(t *testing.T) {
 				input.Model = "claude-sonnet-4-5"
 			}
 			ctx := context.Background()
-			_, err := svc.OrangeCompression(ctx, 1, "apply", input)
-			require.ErrorIs(t, err, service.ErrOrangeCompressionInput)
 			result, err := svc.OrangeCompression(ctx, 1, "test", input)
 			require.NoError(t, err)
 			require.Equal(t, "inherit", result.Policy.Mode)
@@ -381,7 +458,7 @@ func BenchmarkOrangeCompression(b *testing.B) {
 				if why != "compressed" {
 					b.Fatal(why)
 				}
-				wire.Body.Close()
+				_ = wire.Body.Close()
 			}
 		})
 	}

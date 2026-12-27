@@ -138,8 +138,18 @@ func (t *orangeEncodingTransport) RoundTrip(req *http.Request) (*http.Response, 
 var orangeEncodingSlots = make(chan struct{}, 2)
 var orangeEncodingReserved atomic.Int64
 
-const orangeBufferBudget = 64 << 20
 const orangeChunk = 32 << 10
+
+// 允许一份 64 MiB 请求的编码输出和复制缓冲区同时占用预算。
+const orangeBufferBudget = upstreamGzipMaxBodyBytes + orangeChunk
+
+func orangeOutputLimit(n int64, probe bool) int64 {
+	// 业务请求至少省 1 字节。探针用短文本验证解码能力，允许编码开销。
+	if probe {
+		return n + 4096
+	}
+	return n - 1
+}
 
 type orangeOutput struct {
 	data []byte
@@ -171,10 +181,7 @@ func orangeEncodeRequest(req *http.Request, code string, probe bool) (*http.Requ
 	if (!probe && n < upstreamGzipMinBodyBytes) || n > upstreamGzipMaxBodyBytes {
 		return req, "size", nil
 	}
-	maxOutput := n * 9 / 10
-	if probe {
-		maxOutput = n + 4096
-	}
+	maxOutput := orangeOutputLimit(n, probe)
 	reserve := maxOutput + orangeChunk
 	select {
 	case orangeEncodingSlots <- struct{}{}:
@@ -191,7 +198,7 @@ func orangeEncodeRequest(req *http.Request, code string, probe bool) (*http.Requ
 	if err != nil || src == nil {
 		return req, "ineligible", nil
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	start := time.Now()
 	out := &orangeOutput{data: make([]byte, 0, maxOutput), ctx: req.Context()}
 	var writer io.WriteCloser
@@ -210,7 +217,7 @@ func orangeEncodeRequest(req *http.Request, code string, probe bool) (*http.Requ
 	closeErr := writer.Close()
 	elapsed := time.Since(start).Microseconds()
 	if errors.Is(copyErr, io.ErrShortBuffer) || errors.Is(closeErr, io.ErrShortBuffer) {
-		return req, "savings", &elapsed
+		return req, "not_smaller", &elapsed
 	}
 	if copyErr != nil || closeErr != nil || copied != n || len(out.data) == 0 {
 		return req, "error", &elapsed

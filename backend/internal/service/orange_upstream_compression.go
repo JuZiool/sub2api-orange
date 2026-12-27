@@ -1,4 +1,4 @@
-// Orange 特有：仅对账号下明确验证过的目标和算法授权，缺省交给原有域名规则。
+// Orange 特有：按账号和出站接口显式应用压缩策略，未设置时交给原有域名规则。
 package service
 
 import (
@@ -70,15 +70,22 @@ func (p *OrangeCompressionPolicy) apply(mode string, now time.Time) error {
 	}
 	copy := *p
 	copy.Mode = mode
+	// 自动选择优先沿用已测通的算法。没有通过记录时也允许管理员直接启用。
+	hasPassed := copy.Results.Zstd.Result == "passed" || copy.Results.Gzip.Result == "passed"
 	for _, name := range []string{"zstd", "gzip"} {
 		c := copy.Results.Codec(name)
-		c.Enabled = (mode == "auto" || mode == name) && c.Result == "passed"
+		passed := c.Result == "passed"
+		allowed := passed || (!c.Rejected && (c.Result == "" || c.Result == "unknown"))
+		c.Enabled = allowed && (mode == name || (mode == "auto" && (!hasPassed || passed)))
 		if c.Enabled {
 			c.Rejected = false
-			c.PausedUntil = 0
+			// 保存策略不能提前解除上游 415 暂停，也不伪造测试结果。
+			if c.PausedUntil <= now.Unix() {
+				c.PausedUntil = 0
+			}
 		}
 	}
-	if mode != "off" && mode != "inherit" && copy.Coding(now) == "identity" {
+	if mode != "off" && mode != "inherit" && !copy.Results.Zstd.Enabled && !copy.Results.Gzip.Enabled {
 		return ErrOrangeCompressionInput
 	}
 	*p = copy
