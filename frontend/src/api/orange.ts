@@ -15,7 +15,7 @@
 
 import { apiClient } from './client'
 import type { Endpoint, Mode, Report, StatsRow } from '@/features/upstream-compression/types'
-import type { FirstTokenDetail } from '@/features/usage-display/firstToken'
+import type { FirstTokenDetail, FirstTokenTiming } from '@/features/usage-display/firstToken'
 import type { AdminChainResult, AdminChainUpdate, AdminKeyGroupContext, AdminKeysPage, OrangeAdminApiKey } from '@/features/admin-user-key-group-chain/types'
 
 // Orange 特有：账号级压缩与兼容性测试均由管理员主动操作。
@@ -33,7 +33,13 @@ export function compressionAPI(id: number) {
   }
 }
 
-// Orange 特有：仅管理员打开首字明细时查询，旧记录返回 null。
+// Orange 特有：个人页只查询本人首字分段，未采集时不回退到管理接口。
+export async function getMyOrangeFirstToken(id: number, signal?: AbortSignal): Promise<FirstTokenTiming | null> {
+  const { data } = await apiClient.get<{ detail: FirstTokenTiming | null }>(`/orange/usage/${id}/first-token`, { signal })
+  return data.detail
+}
+
+// Orange 特有：仅管理员打开包含内部诊断的首字明细时查询，旧记录返回 null。
 export async function getOrangeFirstToken(id: number, signal?: AbortSignal): Promise<FirstTokenDetail | null> {
   const { data } = await apiClient.get<{ detail: FirstTokenDetail | null }>(`/admin/orange/usage/${id}/first-token`, { signal })
   return data.detail

@@ -21,25 +21,23 @@
         <strong class="text-sm font-semibold">{{ t('orangeFirstToken.title') }}</strong>
         <span class="text-base font-semibold tabular-nums text-white">{{ text }}</span>
       </div>
-      <template v-if="detail">
-        <div class="mb-3 mt-3 flex h-2 overflow-hidden rounded-full bg-slate-700" aria-hidden="true">
-          <div v-for="s in stages" :key="s.key" :class="s.color" :style="{ width: s.percent + '%' }"></div>
-        </div>
-        <div v-for="s in stages" :key="s.key" class="flex items-center gap-2 py-0.5 tabular-nums">
-          <span class="h-2 w-2 shrink-0 rounded-full" :class="s.color"></span>
-          <span class="grow">{{ t('orangeFirstToken.' + s.key) }}</span>
-          <span class="font-medium text-white">{{ formatSeconds(s.ms) }}</span>
-          <span class="w-12 shrink-0 text-right text-slate-400">{{ s.ms == null || !detail.first_token_ms ? '—' : s.percent.toFixed(1) + '%' }}</span>
-        </div>
-      </template>
-      <p v-else class="mt-2 text-slate-300" role="status">{{ t('orangeFirstToken.' + status) }}</p>
+      <div v-if="!admin" class="mt-1 flex flex-wrap justify-between gap-x-2 text-slate-300">
+        <span class="break-all">{{ row.model }}</span>
+        <span class="tabular-nums">{{ formatDateTime(row.created_at) }}</span>
+      </div>
+      <FirstTokenStages v-if="detail" :detail="detail" :admin="admin" />
+      <p v-else class="mt-2 text-slate-300" role="status">
+        {{ t(!admin && status === 'empty' ? 'orangeFirstToken.userEmpty' : 'orangeFirstToken.' + status) }}
+      </p>
       <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 border-t border-slate-700 pt-2 text-slate-400">
         <template v-for="[label, value] in fields" :key="label">
           <dt>{{ t('orangeFirstToken.' + label) }}</dt>
           <dd class="text-right font-medium tabular-nums text-slate-100">{{ value }}</dd>
         </template>
       </dl>
-      <p v-if="detail" class="mt-2 border-t border-slate-700 pt-2 text-[11px] leading-4 text-slate-400">{{ t('orangeFirstToken.note') }}</p>
+      <p v-if="detail" class="mt-2 border-t border-slate-700 pt-2 text-[11px] leading-4 text-slate-400">
+        {{ t(admin ? 'orangeFirstToken.note' : 'orangeFirstToken.userNote') }}
+      </p>
     </div>
   </Teleport>
 </template>
@@ -47,21 +45,22 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch, type CSSProperties } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { getOrangeFirstToken } from '@/api/orange'
+import { getMyOrangeFirstToken, getOrangeFirstToken } from '@/api/orange'
+import { formatDateTime } from '@/utils/format'
 import { getTooltipPosition } from '@/utils/floatingPanel'
 import type { AdminUsageLog } from '@/types'
-import { firstTokenStages, formatBodySize, formatSavingsPercent, formatSeconds, type FirstTokenDetail } from './firstToken'
+import FirstTokenStages from './FirstTokenStages.vue'
+import { formatBodySize, formatSavingsPercent, formatSeconds, type FirstTokenDetail, type FirstTokenTiming } from './firstToken'
 
-const props = defineProps<{ row: AdminUsageLog; text: string; tone: string }>()
+const props = withDefaults(defineProps<{ row: AdminUsageLog; text: string; tone: string; admin?: boolean }>(), { admin: false })
 const { t } = useI18n()
 const anchor = ref<HTMLButtonElement>()
 const panel = ref<HTMLElement>()
 const panelId = computed(() => 'orange-first-token-' + props.row.id)
 const position = ref<CSSProperties>({ visibility: 'hidden' })
 const open = ref(false)
-const detail = ref<FirstTokenDetail | null>(null)
+const detail = ref<FirstTokenTiming | FirstTokenDetail | null>(null)
 const status = ref<'loading' | 'empty' | 'failed'>('loading')
-const stages = computed(() => detail.value ? firstTokenStages(detail.value) : [])
 const encoding = (value: string) => {
   if (!value) return '—'
   return ['identity', 'other'].includes(value) ? t('orangeFirstToken.' + value) : value
@@ -74,7 +73,7 @@ const fields = computed(() => {
     ['uncached', uncached.toLocaleString() + ' tokens']
   ]
   const d = detail.value
-  if (d) {
+  if (props.admin && d && 'protocol' in d) {
     const reuse = d.reused == null ? '' : ' · ' + t(d.reused ? 'orangeFirstToken.reused' : 'orangeFirstToken.fresh')
     rows.push(
       ['request', formatBodySize(d.request_bytes) + ' → ' + formatBodySize(d.sent_bytes)],
@@ -151,7 +150,8 @@ async function load() {
   controller = ctrl
   status.value = 'loading'
   try {
-    const data = await getOrangeFirstToken(props.row.id, ctrl.signal)
+    const fetchDetail = props.admin ? getOrangeFirstToken : getMyOrangeFirstToken
+    const data = await fetchDetail(props.row.id, ctrl.signal)
     if (ctrl.signal.aborted) return
     detail.value = data
     if (!data) status.value = 'empty'
@@ -173,7 +173,7 @@ function close() {
   document.removeEventListener('keydown', escape)
   window.removeEventListener('resize', place)
 }
-watch(() => props.row.id, () => {
+watch([() => props.row.id, () => props.admin], () => {
   close()
   detail.value = null
 })

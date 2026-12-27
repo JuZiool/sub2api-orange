@@ -251,7 +251,7 @@
             ></span>
             <div class="grid grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-xs">
               <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyFirstToken') }}</span>
-              <UsageFirstToken v-if="row.first_token_ms != null" :key="row.id" :row="row" :text="formatDuration(row.first_token_ms)" :tone="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]" />
+              <UsageFirstToken v-if="row.first_token_ms != null" :key="row.id" :admin="adminFirstToken" :row="row" :text="formatDuration(row.first_token_ms)" :tone="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]" />
               <span v-else class="text-gray-400 dark:text-gray-500">-</span>
               <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyDuration') }}</span>
               <span class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms ?? 0)]">{{ formatDuration(row.duration_ms) }}</span>
@@ -618,6 +618,7 @@ interface Props {
   defaultSortOrder?: 'asc' | 'desc'
   showAccountBilling?: boolean
   showUpstreamEndpoint?: boolean
+  adminFirstToken?: boolean // Orange 特有：未显式开启管理端诊断时，仅查询本人首字耗时。
   /** 嵌入统一卡片内使用：去掉自身卡片外观 */
   flat?: boolean
 }

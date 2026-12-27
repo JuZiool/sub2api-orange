@@ -123,7 +123,9 @@
         </UsageFilters>
 
         <div v-show="activeTab === 'usage'" class="overflow-hidden rounded-b-2xl">
+          <!-- Orange 特有：仅此页启用首字内部诊断，缺省只查本人耗时。 -->
           <UsageTable
+            admin-first-token
             flat
             :data="usageLogs"
             :loading="loading"

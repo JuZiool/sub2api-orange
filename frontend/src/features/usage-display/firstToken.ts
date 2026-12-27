@@ -1,10 +1,14 @@
-export interface FirstTokenDetail {
+// Orange 特有：个人页面仅接收耗时，管理员页面额外读取传输诊断。
+export interface FirstTokenTiming {
   first_token_ms: number
   prepare_ms: number | null
   connection_ms: number | null
   write_ms: number | null
   headers_ms: number | null
   output_ms: number | null
+}
+
+export interface FirstTokenDetail extends FirstTokenTiming {
   request_bytes: number | null
   sent_bytes: number | null
   request_encoding: string
@@ -19,9 +23,9 @@ export interface FirstTokenDetail {
   compression_us?: number | null
 }
 
-export function firstTokenStages(d: FirstTokenDetail) {
+export function firstTokenStages(d: FirstTokenTiming | FirstTokenDetail) {
   const stages = [
-    { key: d.attempts > 1 ? 'retry' : 'prepare', ms: d.prepare_ms, color: 'bg-sky-400' },
+    { key: 'attempts' in d && d.attempts > 1 ? 'retry' : 'prepare', ms: d.prepare_ms, color: 'bg-sky-400' },
     { key: 'connection', ms: d.connection_ms, color: 'bg-violet-400' },
     { key: 'write', ms: d.write_ms, color: 'bg-teal-400' },
     { key: 'headers', ms: d.headers_ms, color: 'bg-amber-400' },

@@ -53,6 +53,8 @@ func RegisterOrangeRoutes(
 		authenticated.GET("/orange/lucky-packets/:id", h.Redeem.MyPackets)
 		authenticated.GET("/orange/canvas/keys", h.APIKey.OrangeCanvasKeys(settingService))
 		authenticated.GET("/usage/ranking", panelRateLimiter.Heavy(), h.Usage.OrangeRanking)
+		// Orange 特有：仅查本人用量的首字分段，未采集时返回空。
+		authenticated.GET("/orange/usage/:id/first-token", h.Usage.OrangeUserFirstToken)
 		authenticated.GET("/orange/downgrade-test/latest", panelRateLimiter.Heavy(), h.Admin.OrangeDowngradeTest.PublicLatest)
 		authenticated.GET("/orange/downgrade-test/history", panelRateLimiter.Heavy(), channelMonitorModeV2Guard(settingService), h.OrangeDowngradeHistory(false))
 	}
@@ -66,7 +68,7 @@ func RegisterOrangeRoutes(
 	admin.Use(middleware2.AdminComplianceGuard(settingService))
 	{
 		admin.GET("/orange/features", h.Setting.OrangeAdminGetFeatures)
-		// Orange 特有：仅管理员按需读取单条首字明细，未采集时返回空。
+		// Orange 特有：仅管理员按需读取含传输与账号诊断的首字明细，未采集时返回空。
 		admin.GET("/orange/usage/:id/first-token", h.Usage.OrangeAdminFirstToken)
 		// Orange 特有：未配置账号压缩时沿用域名策略，只有主动测试才调用上游。
 		compression := admin.Group("/orange/accounts/:id/request-compression")

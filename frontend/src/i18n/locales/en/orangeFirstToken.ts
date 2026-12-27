@@ -13,6 +13,17 @@ export default {
     headers: 'Wait for headers',
     output: 'Wait for first output',
     unknown: 'Unattributed',
+    longest: 'Longest',
+    explain: {
+      prepare: 'We prepare your request for the model service.',
+      connection: 'We connect to the service or reuse an existing connection.',
+      write: 'We send your message and context to the service.',
+      headers: 'Your request has been sent. We wait for the service to respond.',
+      output: 'The service has responded. We wait for the first content.',
+      unknown: 'This time could not be assigned to a specific step.'
+    },
+    userEmpty: 'No step timings were recorded for this request.',
+    userNote: 'Timing starts when we begin forwarding, after any queueing. A dash means the step was not measured.',
     context: 'Context',
     uncached: 'Uncached input',
     request: 'Body · original → sent',

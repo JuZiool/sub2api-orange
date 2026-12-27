@@ -2,26 +2,27 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import type { AdminUsageLog } from '@/types'
-import { getOrangeFirstToken } from '@/api/orange'
+import { getMyOrangeFirstToken, getOrangeFirstToken } from '@/api/orange'
 import zh from '@/i18n/locales/zh/orangeFirstToken'
 import en from '@/i18n/locales/en/orangeFirstToken'
 import { firstTokenStages, formatBodySize, type FirstTokenDetail } from '../firstToken'
 import UsageFirstToken from '../UsageFirstToken.vue'
 
-vi.mock('@/api/orange', () => ({ getOrangeFirstToken: vi.fn() }))
+vi.mock('@/api/orange', () => ({ getOrangeFirstToken: vi.fn(), getMyOrangeFirstToken: vi.fn() }))
 
 const example: FirstTokenDetail = {
   first_token_ms: 12380, prepare_ms: 80, connection_ms: 210, write_ms: 6320, headers_ms: 1240,
   output_ms: 4530, request_bytes: 40000, sent_bytes: 145, request_encoding: 'gzip',
   response_encoding: 'identity', protocol: 'HTTP/2', reused: true, other_in_flight: 2, switches: 0, attempts: 1
 }
-const row = { id: 52, first_token_ms: 12380, input_tokens: 3000, cache_creation_tokens: 281, cache_read_tokens: 239300 } as AdminUsageLog
-function render(locale = 'zh') {
+const row = { id: 52, first_token_ms: 12380, input_tokens: 3000, cache_creation_tokens: 281, cache_read_tokens: 239300,
+  model: 'example-model', created_at: '2026-12-27T11:48:26Z' } as AdminUsageLog
+function render(locale = 'zh', admin = true) {
   const i18n = createI18n({ legacy: false, locale, messages: { zh, en } })
   return mount(UsageFirstToken, {
     attachTo: document.body,
     global: { plugins: [i18n] },
-    props: { row, text: '12.38s', tone: 'text-orange-500' }
+    props: { row, text: '12.38s', tone: 'text-orange-500', admin }
   })
 }
 const popup = () => document.querySelector('[role=tooltip]')
@@ -40,7 +41,10 @@ describe('Orange first token details', () => {
       await w.get('button').trigger('click')
       await flushPromises()
       expect(getOrangeFirstToken).toHaveBeenCalledWith(52, expect.any(AbortSignal))
+      expect(getMyOrangeFirstToken).not.toHaveBeenCalled()
       const content = popup()?.textContent
+      for (const label of ['网关处理', '连接上游', '发送上游请求', '等待上游响应', '等待首字输出']) expect(content).toContain(label)
+      expect(content).not.toContain('耗时最长')
       for (const value of ['12.38s', '6.320 s', '51.1%', '242,581 tokens', '3,281 tokens', '39.1 KiB → 145 B', 'gzip / 未压缩', 'HTTP/2 · 复用']) {
         expect(content).toContain(value)
       }
@@ -52,6 +56,60 @@ describe('Orange first token details', () => {
       document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
       await flushPromises()
       expect(popup()).toBeNull()
+    } finally { w.unmount() }
+  })
+
+  it('explains personal timings and highlights the longest step without showing internal diagnostics', async () => {
+    vi.mocked(getMyOrangeFirstToken).mockResolvedValue({
+      first_token_ms: 12380, prepare_ms: 80, connection_ms: 0, write_ms: 210, headers_ms: 12088, output_ms: 2
+    })
+    const w = render('zh', false)
+    try {
+      await w.get('button').trigger('click')
+      await flushPromises()
+      expect(getMyOrangeFirstToken).toHaveBeenCalledWith(row.id, expect.any(AbortSignal))
+      expect(getOrangeFirstToken).not.toHaveBeenCalled()
+      const content = popup()?.textContent
+      for (const value of ['example-model', '12.088 s', '0.000 s', '97.6%', '242,581 tokens', '3,281 tokens']) {
+        expect(content).toContain(value)
+      }
+      for (const key of ['prepare', 'connection', 'write', 'headers', 'output'] as const) {
+        expect(content).toContain(zh.orangeFirstToken.explain[key])
+      }
+      expect(content).toMatch(/等待上游响应\s*耗时最长/)
+      expect(content).not.toMatch(/换号次数|同账号其他在途|上游连接|请求体|压缩/)
+    } finally { w.unmount() }
+  })
+
+  it('clears admin details when switching to a personal record with the same ID', async () => {
+    vi.mocked(getOrangeFirstToken).mockResolvedValue(example)
+    vi.mocked(getMyOrangeFirstToken).mockResolvedValue(null)
+    const w = render()
+    try {
+      await w.get('button').trigger('click')
+      await flushPromises()
+      expect(popup()?.textContent).toContain('换号次数')
+      await w.setProps({ admin: false })
+      expect(popup()).toBeNull()
+      await w.get('button').trigger('click')
+      await flushPromises()
+      expect(popup()?.textContent).toContain(zh.orangeFirstToken.userEmpty)
+      expect(popup()?.textContent).not.toContain('换号次数')
+      expect(getOrangeFirstToken).toHaveBeenCalledTimes(1)
+    } finally { w.unmount() }
+  })
+
+  it.each([null, 6000])('does not highlight partial or tied timings (headers %s)', async headers => {
+    vi.mocked(getMyOrangeFirstToken).mockResolvedValue({
+      first_token_ms: 12380, prepare_ms: 180, connection_ms: 0, write_ms: 6000, headers_ms: headers, output_ms: 200
+    })
+    const w = render('en', false)
+    try {
+      await w.get('button').trigger('click')
+      await flushPromises()
+      expect(popup()?.textContent).toContain(en.orangeFirstToken.explain.output)
+      expect(popup()?.textContent).not.toContain('Longest')
+      if (headers == null) expect(popup()?.textContent).toContain('Unattributed')
     } finally { w.unmount() }
   })
 
