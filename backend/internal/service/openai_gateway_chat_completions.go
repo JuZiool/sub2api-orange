@@ -799,7 +799,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	observer.ObserveServiceTier(finalResponse.ServiceTier, true)
 	// Orange 特有：按事件与状态识别异常终止，正常响应沿用原流程，仅原失败路径允许切号。
 	if failed, terminalErr := orangeChatTerminal(c, terminalEventType, finalResponse, false); terminalErr != nil {
-		return orangeChatInterruptedResult(c, account, resp, usage, terminalRawPayload, originalModel, billingModel, upstreamModel, startTime), terminalErr
+		return orangeChatInterruptedResult(c, account, resp, usage, terminalRawPayload, finalResponse, originalModel, billingModel, upstreamModel, startTime), terminalErr
 	} else if failed {
 		payload := terminalRawPayload
 		if len(payload) == 0 {
@@ -1048,11 +1048,6 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			ms := int(time.Since(startTime).Milliseconds())
 			firstTokenMs = &ms
 		}
-		if countSearch {
-			searchCount += countGrokNativeSearchCallsInSSEDataDedup([]byte(payload), streamSearchSeen)
-			searchCount = grokSearchCountWithTerminalUsage(searchCount, []byte(payload))
-		}
-
 		var event apicompat.ResponsesStreamEvent
 		if err := json.Unmarshal([]byte(payload), &event); err != nil {
 			logger.L().Warn("openai chat_completions stream: failed to parse event",
@@ -1079,11 +1074,19 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, []byte(payload), resp.Header.Get("x-request-id"))
 		}
 		// Orange 特有：异常终止不补成功块，正常帧仍经原转换器，仅原失败事件允许切号。
-		if failed, terminalErr := orangeChatTerminal(c, terminalEventType, event.Response, clientDisconnected); terminalErr != nil {
-			searchCount = orangeChatTerminalSearchCount(countSearch, searchCount, []byte(payload))
+		failed, terminalErr := orangeChatTerminal(c, terminalEventType, event.Response, clientDisconnected)
+		if terminalErr != nil {
+			if countSearch {
+				searchCount = orangeChatTerminalSearchCount(searchCount, streamSearchSeen, []byte(payload), event.Response)
+			}
 			streamNonFailoverErr = terminalErr
 			return true
-		} else if failed {
+		}
+		if countSearch {
+			searchCount += countGrokNativeSearchCallsInSSEDataDedup([]byte(payload), streamSearchSeen)
+			searchCount = grokSearchCountWithTerminalUsage(searchCount, []byte(payload))
+		}
+		if failed {
 			payloadBytes := []byte(payload)
 			message := extractOpenAISSEErrorMessage(payloadBytes)
 			if hit, code, msg := detectOpenAICyberPolicy(payloadBytes); hit {

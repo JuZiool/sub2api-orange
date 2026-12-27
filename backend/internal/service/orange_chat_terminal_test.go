@@ -217,6 +217,44 @@ data: {"type":"response.incomplete","response":{"status":"incomplete","model":"g
 	require.Equal(t, 3, result.SearchCount)
 }
 
+func TestOrangeChatTerminalInterruptedGrokSearches(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const done = `{"type":"web_search_call","status":"completed","id":"ws_1"}`
+	const start = `data: {"type":"response.output_item.done","output_index":0,"item":` + done + "}" + "\n\n"
+	for _, tc := range []struct {
+		name, event, output, summary string
+		want                         int
+	}{
+		{"recovered output", "cancelled", "[]", "", 1},
+		{"same search", "incomplete", "[" + done + "]", "", 1},
+		{"unfinished tool", "done", "[" + done + `,{"type":"web_search_call","status":"in_progress","id":"ws_2"}]`, "", 1},
+		{"top level total", "cancelled", "[]", `,"usage":{"server_side_tool_usage_details":{"x_search_calls":2}}`, 2},
+		{"reported zero", "incomplete", "[]", `,"usage":{"server_side_tool_usage_details":{"web_search_calls":0}}`, 0},
+	} {
+		frames := start + fmt.Sprintf(`data: {"type":"response.%s","response":{"status":"cancelled","output":%s,"usage":{"input_tokens":7,"output_tokens":3}}%s}`, tc.event, tc.output, tc.summary) + "\n\n"
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stream=%t", tc.name, stream), func(t *testing.T) {
+				c, _ := gin.CreateTestContext(httptest.NewRecorder())
+				c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+				resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(frames))}
+				svc := &OpenAIGatewayService{}
+				account := &Account{ID: 1, Platform: PlatformGrok, Type: AccountTypeOAuth}
+				var result *OpenAIForwardResult
+				var err error
+				if stream {
+					result, err = svc.handleChatStreamingResponse(resp, c, account, "grok", "grok-4.7", "grok-4.7", time.Now(), 0)
+				} else {
+					result, err = svc.handleChatBufferedStreamingResponse(resp, c, account, "grok", "grok-4.7", "grok-4.7", time.Now())
+				}
+				require.ErrorAs(t, err, new(*orangeChatTerminalError))
+				require.NotNil(t, result)
+				require.Equal(t, 3, result.Usage.OutputTokens)
+				require.Equal(t, tc.want, result.SearchCount)
+			})
+		}
+	}
+}
+
 func TestOrangeChatTerminalTopLevelError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	terminal := `data: {"type":"error","error":{"message":"input exceeds the context window"},"response":{"status":"completed"}}` + "\n\n"

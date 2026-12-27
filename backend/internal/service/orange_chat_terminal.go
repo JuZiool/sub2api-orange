@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -11,18 +12,35 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-// Orange 特有：取消及不明原因的中止同样可能携带计量。只在终态有汇总时覆盖已去重的搜索次数。
-func orangeChatTerminalSearchCount(grok bool, prior int, payload []byte) int {
-	if grok {
-		if n, ok := grokSearchCountFromUsage(gjson.GetBytes(payload, "response.usage")); ok {
+// Orange 特有：异常终止时优先采用上游汇总，包括明确的零。无汇总时，缓冲读取器
+// 可能已从前面的事件补齐空 output，只计明确完成的搜索，并沿用流式去重规则。
+func orangeChatTerminalSearchCount(prior int, seen map[string]struct{}, payload []byte, response *apicompat.ResponsesResponse) int {
+	for _, path := range []string{"response.usage", "usage"} {
+		if n, ok := grokSearchCountFromUsage(gjson.GetBytes(payload, path)); ok {
 			return n
 		}
 	}
-	return prior
+	if response == nil || len(response.Output) == 0 {
+		return prior
+	}
+	var completed []apicompat.ResponsesOutput
+	for _, item := range response.Output {
+		if item.Status == "completed" && item.Type != "message" && item.Type != "reasoning" {
+			completed = append(completed, apicompat.ResponsesOutput{Type: item.Type, ID: item.ID, CallID: item.CallID, Name: item.Name})
+		}
+	}
+	if len(completed) == 0 {
+		return prior
+	}
+	body, err := json.Marshal(gin.H{"output": completed})
+	if err != nil {
+		return prior
+	}
+	return prior + countGrokNativeSearchCallsInSSEDataDedup(body, seen)
 }
 
 func orangeChatInterruptedResult(c *gin.Context, account *Account, resp *http.Response, usage OpenAIUsage,
-	payload []byte, model, billingModel, upstreamModel string, start time.Time) *OpenAIForwardResult {
+	payload []byte, response *apicompat.ResponsesResponse, model, billingModel, upstreamModel string, start time.Time) *OpenAIForwardResult {
 	result := &OpenAIForwardResult{
 		RequestID: resp.Header.Get("x-request-id"), UpstreamHeaders: resp.Header, Usage: usage,
 		Model: model, BillingModel: billingModel, UpstreamModel: upstreamModel, Duration: time.Since(start),
@@ -31,7 +49,7 @@ func orangeChatInterruptedResult(c *gin.Context, account *Account, resp *http.Re
 		UpstreamResponseServiceTier:   observedUpstreamResponseServiceTier(c),
 	}
 	if account != nil && account.IsGrok() {
-		result.SearchCount = countGrokNativeSearchCallsFromJSONBytes(payload)
+		result.SearchCount = orangeChatTerminalSearchCount(0, make(map[string]struct{}), payload, response)
 	}
 	return result
 }
