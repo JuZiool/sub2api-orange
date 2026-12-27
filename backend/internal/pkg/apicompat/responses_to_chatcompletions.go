@@ -102,7 +102,7 @@ func ResponsesToChatCompletions(resp *ResponsesResponse, model string) *ChatComp
 		msg.ReasoningContent = reasoningText
 	}
 
-	finishReason := responsesStatusToChatFinishReason(resp.Status, resp.IncompleteDetails, toolCalls)
+	finishReason := responsesStatusToChatFinishReason(resp, len(toolCalls) > 0)
 
 	out.Choices = []ChatChoice{{
 		Index:        0,
@@ -115,26 +115,20 @@ func ResponsesToChatCompletions(resp *ResponsesResponse, model string) *ChatComp
 	return out
 }
 
-func responsesStatusToChatFinishReason(status string, details *ResponsesIncompleteDetails, toolCalls []ChatToolCall) string {
-	switch status {
-	case "incomplete":
-		if details != nil {
-			switch details.Reason {
-			case "max_output_tokens":
-				return "length"
-			case "content_filter":
-				return "content_filter"
-			}
+// Orange 特有：明确截断或过滤优先于工具调用，未报告原因时沿用正常结束语义。
+func responsesStatusToChatFinishReason(resp *ResponsesResponse, hasToolCalls bool) string {
+	if resp != nil {
+		if reason := resp.IncompleteDetails.ChatFinishReason(); reason != "" {
+			return reason
 		}
-		return "stop"
-	case "completed":
-		if len(toolCalls) > 0 {
-			return "tool_calls"
+		if status := strings.TrimSpace(resp.Status); status != "" && status != "completed" {
+			return "stop"
 		}
-		return "stop"
-	default:
-		return "stop"
 	}
+	if hasToolCalls {
+		return "tool_calls"
+	}
+	return "stop"
 }
 
 // ---------------------------------------------------------------------------
@@ -414,7 +408,7 @@ func resToChatHandleReasoningDelta(evt *ResponsesStreamEvent, state *ResponsesEv
 
 func resToChatHandleCompleted(evt *ResponsesStreamEvent, state *ResponsesEventToChatState) []ChatCompletionsChunk {
 	state.Finalized = true
-	finishReason := "stop"
+	finishReason := responsesStatusToChatFinishReason(evt.Response, state.SawToolCall)
 
 	if evt.Usage != nil {
 		state.Usage = chatUsageFromResponsesUsage(evt.Usage)
@@ -426,24 +420,6 @@ func resToChatHandleCompleted(evt *ResponsesStreamEvent, state *ResponsesEventTo
 		if evt.Response.ServiceTier != "" {
 			state.ServiceTier = evt.Response.ServiceTier
 		}
-
-		switch evt.Response.Status {
-		case "incomplete":
-			if evt.Response.IncompleteDetails != nil {
-				switch evt.Response.IncompleteDetails.Reason {
-				case "max_output_tokens":
-					finishReason = "length"
-				case "content_filter":
-					finishReason = "content_filter"
-				}
-			}
-		case "completed":
-			if state.SawToolCall {
-				finishReason = "tool_calls"
-			}
-		}
-	} else if state.SawToolCall {
-		finishReason = "tool_calls"
 	}
 
 	var chunks []ChatCompletionsChunk

@@ -540,11 +540,9 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		return nil, handleErr
 	}
 
-	// Propagate ServiceTier and ReasoningEffort to result for billing.
-	// 计费 tier 优先采用上游回显值；上游未回显时回退到最终出站 body（经过
-	// fast policy filter/force 之后）里的 tier，policy filter 删掉字段后不再
-	// 按原请求 Fast 计费。
-	if handleErr == nil && result != nil {
+	// Orange 特有：成功及新判定的异常终止均保留出站档位和推理强度，其他失败沿用原计费规则。
+	// 最终出站档位与上游回显分别记录，结算时按账号协议决定是否降档。
+	if result != nil && orangeChatPreserveBillingMetadata(handleErr) {
 		if tier := resolvedOpenAIUpstreamServiceTier(c, extractOpenAIServiceTierFromBody(responsesBody)); tier != nil {
 			result.ServiceTier = tier
 		}
@@ -799,7 +797,10 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	priorModels.apply(observer)
 	observer.Observe(finalResponse.Model, true)
 	observer.ObserveServiceTier(finalResponse.ServiceTier, true)
-	if strings.TrimSpace(finalResponse.Status) == "failed" {
+	// Orange 特有：按事件与状态识别异常终止，正常响应沿用原流程，仅原失败路径允许切号。
+	if failed, terminalErr := orangeChatTerminal(c, terminalEventType, finalResponse, false); terminalErr != nil {
+		return orangeChatInterruptedResult(c, account, resp, usage, terminalRawPayload, originalModel, billingModel, upstreamModel, startTime), terminalErr
+	} else if failed {
 		payload := terminalRawPayload
 		if len(payload) == 0 {
 			payload, _ = json.Marshal(gin.H{"type": "response.failed", "response": finalResponse})
@@ -822,10 +823,10 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 			writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", clientMsg)
 			return nil, fmt.Errorf("openai cyber_policy: %s", msg)
 		}
-		message := openAICompatFailedResponseMessage(finalResponse)
+		message := firstNonEmpty(openAICompatFailedResponseMessage(finalResponse), extractOpenAISSEErrorMessage(payload))
 		safeguardHit := isClaudeSafeguardForAccount(account, http.StatusOK, payload, originalModel, billingModel, upstreamModel)
 		shouldFailover := false
-		if !safeguardHit {
+		if !safeguardHit && strings.TrimSpace(finalResponse.Status) == "failed" {
 			shouldFailover = openAIStreamFailedEventShouldFailover(payload, message)
 			if strings.TrimSpace(terminalEventType) == "error" {
 				shouldFailover = openAIStreamErrorEventShouldFailover(payload, message)
@@ -1077,7 +1078,12 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 		if strings.TrimSpace(event.Type) == "response.incomplete" || IsOpenAIRefusalStreamEvent(event.Type, []byte(payload)) {
 			MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, []byte(payload), resp.Header.Get("x-request-id"))
 		}
-		if strings.TrimSpace(event.Type) == "response.failed" || strings.TrimSpace(event.Type) == "error" {
+		// Orange 特有：异常终止不补成功块，正常帧仍经原转换器，仅原失败事件允许切号。
+		if failed, terminalErr := orangeChatTerminal(c, terminalEventType, event.Response, clientDisconnected); terminalErr != nil {
+			searchCount = orangeChatTerminalSearchCount(countSearch, searchCount, []byte(payload))
+			streamNonFailoverErr = terminalErr
+			return true
+		} else if failed {
 			payloadBytes := []byte(payload)
 			message := extractOpenAISSEErrorMessage(payloadBytes)
 			if hit, code, msg := detectOpenAICyberPolicy(payloadBytes); hit {
@@ -1113,7 +1119,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			}
 			safeguardHit := isClaudeSafeguardForAccount(account, http.StatusOK, payloadBytes, originalModel, billingModel, upstreamModel)
 			shouldFailover := false
-			if !safeguardHit {
+			if !safeguardHit && (terminalEventType == "response.failed" || terminalEventType == "error") {
 				shouldFailover = openAIStreamFailedEventShouldFailover(payloadBytes, message)
 				if strings.TrimSpace(event.Type) == "error" {
 					shouldFailover = openAIStreamErrorEventShouldFailover(payloadBytes, message)
