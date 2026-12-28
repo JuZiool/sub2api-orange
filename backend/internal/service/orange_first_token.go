@@ -15,6 +15,9 @@ import (
 // OrangeFirstTokenDetail 仅保留耗时、计数和白名单枚举。nil 表示该阶段未观测到。
 type OrangeFirstTokenDetail struct {
 	FirstTokenMS        int    `json:"first_token_ms"`
+	PreForwardMS        *int   `json:"pre_forward_ms,omitempty"`
+	InboundReadMS       *int   `json:"inbound_read_ms,omitempty"`
+	IncludesRetry       *bool  `json:"includes_retry,omitempty"`
 	PrepareMS           *int   `json:"prepare_ms"`
 	ConnectionMS        *int   `json:"connection_ms"`
 	WriteMS             *int   `json:"write_ms"`
@@ -41,6 +44,7 @@ type orangeForwardState struct {
 	repeated                  bool
 	switches, other, attempts int
 	start                     time.Time
+	ingress                   *orangeIngressTiming
 	trace                     *orangeHTTPTrace
 }
 
@@ -70,6 +74,7 @@ func OrangeTrackForward(c *gin.Context, accountID int64, stream bool) func() {
 	orangeActive.Unlock()
 	if stream {
 		state := &orangeForwardState{accountID: accountID, other: other}
+		state.ingress = orangeIngressForRequest(c)
 		if prev := orangeForward(c); prev != nil {
 			state.switches = prev.switches
 			state.repeated = true
@@ -241,6 +246,7 @@ func (s *orangeForwardState) snapshot(total int) *OrangeFirstTokenDetail {
 	if t.connections > 1 {
 		d.Attempts += t.connections - 1
 	}
+	s.ingress.apply(&d, s.start, s.repeated || d.Attempts > 1 || t.writes > 1)
 	verified := !t.unverified && t.writes == 1 && t.connections == 1 && d.Attempts == 1 && d.Switches == 0 && !t.wrote.IsZero() && !t.wrote.After(t.headers) &&
 		d.RequestBytes != nil && d.SentBytes != nil && *d.RequestBytes > 0 && *d.SentBytes > 0 && *d.SentBytes <= *d.RequestBytes &&
 		(d.RequestEncoding == "gzip" || d.RequestEncoding == "zstd" || (d.RequestEncoding == "identity" && *d.RequestBytes == *d.SentBytes))

@@ -1,6 +1,10 @@
 // Orange 特有：个人页面只接收耗时和请求体大小，管理员页面额外读取传输诊断。
-export interface FirstTokenTiming {
+import { firstTokenBreakdown } from './firstTokenBreakdown'
+
+interface FirstTokenBase {
   first_token_ms: number
+  pre_forward_ms?: number | null
+  inbound_read_ms?: number | null
   prepare_ms: number | null
   connection_ms: number | null
   write_ms: number | null
@@ -9,7 +13,12 @@ export interface FirstTokenTiming {
   request_bytes: number | null
 }
 
-export interface FirstTokenDetail extends FirstTokenTiming {
+export interface FirstTokenTiming extends FirstTokenBase {
+  includes_wait?: boolean | null
+}
+
+export interface FirstTokenDetail extends FirstTokenBase {
+  includes_retry?: boolean | null
   sent_bytes: number | null
   request_encoding: string
   response_encoding: string
@@ -24,19 +33,7 @@ export interface FirstTokenDetail extends FirstTokenTiming {
 }
 
 export function firstTokenStages(d: FirstTokenTiming | FirstTokenDetail) {
-  const stages = [
-    { key: 'attempts' in d && d.attempts > 1 ? 'retry' : 'prepare', ms: d.prepare_ms, color: 'bg-sky-400' },
-    { key: 'connection', ms: d.connection_ms, color: 'bg-violet-400' },
-    { key: 'write', ms: d.write_ms, color: 'bg-teal-400' },
-    { key: 'headers', ms: d.headers_ms, color: 'bg-amber-400' },
-    { key: 'output', ms: d.output_ms, color: 'bg-rose-400' }
-  ]
-  const rest = d.first_token_ms - stages.reduce((sum, stage) => sum + (stage.ms ?? 0), 0)
-  if (rest > 0) stages.push({ key: 'unknown', ms: rest, color: 'bg-slate-400' })
-  return stages.map(stage => ({
-    ...stage,
-    percent: d.first_token_ms > 0 && stage.ms != null ? stage.ms * 100 / d.first_token_ms : 0
-  }))
+  return firstTokenBreakdown(d).stages
 }
 
 export function formatSeconds(ms: number | null) {

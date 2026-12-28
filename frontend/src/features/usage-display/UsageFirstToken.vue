@@ -9,34 +9,44 @@
     :aria-expanded="open"
     :aria-describedby="open ? panelId : undefined"
     @mouseenter="hover" @mouseleave="leave" @focus="focus" @blur="blur"
+    @keydown="scrollDetails"
     @click.stop="toggle"
   >{{ text }}</button>
   <Teleport to="body">
     <div
       v-if="open" :id="panelId" ref="panel" role="tooltip"
-      class="fixed z-[9999] w-[348px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl border border-slate-700 bg-slate-900 p-4 text-xs leading-5 text-slate-100 shadow-xl"
+      class="fixed z-[9999] w-[348px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs leading-5 text-slate-100 shadow-xl sm:p-4"
       :style="position" @mouseenter="clearDelay" @mouseleave="leave"
     >
-      <div class="flex items-center justify-between gap-3">
+      <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <strong class="text-sm font-semibold">{{ t('orangeFirstToken.title') }}</strong>
-        <span class="text-base font-semibold tabular-nums text-white">{{ text }}</span>
+        <span v-if="breakdown?.totalMs != null" class="ml-auto whitespace-nowrap text-slate-300">
+          {{ t(breakdown.preForwardMs == null ? 'orangeFirstToken.forwardTotal' : 'orangeFirstToken.siteTotal') }}
+          <strong class="ml-1 text-base font-semibold tabular-nums text-white">{{ formatSeconds(breakdown.totalMs) }}</strong>
+        </span>
+        <span v-else class="text-base font-semibold tabular-nums text-white">{{ text }}</span>
+      </div>
+      <div v-if="detail && breakdown?.preForwardMs != null" class="mt-1 flex flex-wrap gap-x-1.5 tabular-nums text-slate-300">
+        <span>{{ t('orangeFirstToken.beforeForward') }} {{ formatSeconds(breakdown.preForwardMs) }}</span>
+        <span>+ {{ t('orangeFirstToken.tableTotal') }} {{ formatSeconds(detail.first_token_ms) }}</span>
       </div>
       <div v-if="!admin" class="mt-1 flex flex-wrap justify-between gap-x-2 text-slate-300">
         <span class="break-all">{{ row.model }}</span>
         <span class="tabular-nums">{{ formatDateTime(row.created_at) }}</span>
       </div>
-      <FirstTokenStages v-if="detail" :detail="detail" :admin="admin" />
+      <FirstTokenStages v-if="breakdown" :breakdown="breakdown" :admin="admin" />
       <p v-else class="mt-2 text-slate-300" role="status">
         {{ t(!admin && status === 'empty' ? 'orangeFirstToken.userEmpty' : 'orangeFirstToken.' + status) }}
       </p>
-      <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 border-t border-slate-700 pt-2 text-slate-400">
+      <dl class="mt-3 grid grid-cols-[auto_minmax(36%,1fr)] gap-x-2 gap-y-0.5 border-t border-slate-700 pt-2 text-slate-400">
         <template v-for="[label, value] in fields" :key="label">
           <dt>{{ t('orangeFirstToken.' + label) }}</dt>
           <dd class="text-right font-medium tabular-nums text-slate-100">{{ value }}</dd>
         </template>
       </dl>
-      <p v-if="detail" class="mt-2 border-t border-slate-700 pt-2 text-[11px] leading-4 text-slate-400">
-        {{ t(admin ? 'orangeFirstToken.note' : 'orangeFirstToken.userNote') }}
+      <p v-if="breakdown?.totalMs != null" class="mt-2 border-t border-slate-700 pt-2 text-[11px] leading-4 text-slate-400">
+        {{ t(breakdown.preForwardMs == null ? 'orangeFirstToken.legacyNote' : 'orangeFirstToken.note') }}
+        <span v-if="admin">{{ t('orangeFirstToken.activeNote') }}</span>
       </p>
     </div>
   </Teleport>
@@ -51,6 +61,7 @@ import { getTooltipPosition } from '@/utils/floatingPanel'
 import type { AdminUsageLog } from '@/types'
 import FirstTokenStages from './FirstTokenStages.vue'
 import { formatBodySize, formatSavingsPercent, formatSeconds, type FirstTokenDetail, type FirstTokenTiming } from './firstToken'
+import { firstTokenBreakdown } from './firstTokenBreakdown'
 
 const props = withDefaults(defineProps<{ row: AdminUsageLog; text: string; tone: string; admin?: boolean }>(), { admin: false })
 const { t } = useI18n()
@@ -60,6 +71,7 @@ const panelId = computed(() => 'orange-first-token-' + props.row.id)
 const position = ref<CSSProperties>({ visibility: 'hidden' })
 const open = ref(false)
 const detail = ref<FirstTokenTiming | FirstTokenDetail | null>(null)
+const breakdown = computed(() => detail.value && firstTokenBreakdown(detail.value, props.admin))
 const status = ref<'loading' | 'empty' | 'failed'>('loading')
 const encoding = (value: string) => {
   if (!value) return '—'
@@ -132,6 +144,16 @@ function outside(e: Event) {
 }
 function escape(e: KeyboardEvent) {
   if (e.key === 'Escape' || e.key === 'Tab') close()
+}
+// 窄屏时焦点仍在表格按钮，允许键盘滚动浮层而不触发表格滚动关闭。
+function scrollDetails(e: KeyboardEvent) {
+  const box = panel.value
+  if (!box || box.scrollHeight <= box.clientHeight || e.ctrlKey || e.altKey || e.metaKey) return
+  const steps: Record<string, number> = { ArrowDown: 40, ArrowUp: -40, PageDown: box.clientHeight, PageUp: -box.clientHeight }
+  const step = steps[e.key]
+  if (typeof step !== 'number') return
+  e.preventDefault()
+  box.scrollTop += step
 }
 function show() {
   clearDelay()
