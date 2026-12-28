@@ -40,7 +40,8 @@ func orangeChatTerminalSearchCount(prior int, seen map[string]struct{}, payload 
 }
 
 func orangeChatInterruptedResult(c *gin.Context, account *Account, resp *http.Response, usage OpenAIUsage,
-	payload []byte, response *apicompat.ResponsesResponse, model, billingModel, upstreamModel string, start time.Time) *OpenAIForwardResult {
+	payload []byte, response *apicompat.ResponsesResponse, model, billingModel, upstreamModel string,
+	start time.Time, imageCounter *openAIImageOutputCounter) *OpenAIForwardResult {
 	result := &OpenAIForwardResult{
 		RequestID: resp.Header.Get("x-request-id"), UpstreamHeaders: resp.Header, Usage: usage,
 		Model: model, BillingModel: billingModel, UpstreamModel: upstreamModel, Duration: time.Since(start),
@@ -48,6 +49,8 @@ func orangeChatInterruptedResult(c *gin.Context, account *Account, resp *http.Re
 		UpstreamResponseModelConflict: observedUpstreamResponseModelConflict(c),
 		UpstreamResponseServiceTier:   observedUpstreamResponseServiceTier(c),
 	}
+	// Orange 特有：异常终止也保留上游已完成的图片，未产图时不改变结果。
+	applyOpenAIImageOutputsToResult(result, imageCounter)
 	if account != nil && account.IsGrok() {
 		result.SearchCount = orangeChatTerminalSearchCount(0, make(map[string]struct{}), payload, response)
 	}

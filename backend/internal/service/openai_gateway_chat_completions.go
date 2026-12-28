@@ -798,7 +798,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	observer.ObserveServiceTier(finalResponse.ServiceTier, true)
 	// Orange 特有：按事件与状态识别异常终止，正常响应沿用原流程，仅原失败路径允许切号。
 	if failed, terminalErr := orangeChatTerminal(c, terminalEventType, finalResponse, false); terminalErr != nil {
-		return orangeChatInterruptedResult(c, account, resp, usage, terminalRawPayload, finalResponse, originalModel, billingModel, upstreamModel, startTime), terminalErr
+		return orangeChatInterruptedResult(c, account, resp, usage, terminalRawPayload, finalResponse, originalModel, billingModel, upstreamModel, startTime, imageCounter), terminalErr
 	} else if failed {
 		payload := terminalRawPayload
 		if len(payload) == 0 {
