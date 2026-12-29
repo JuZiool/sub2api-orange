@@ -204,7 +204,14 @@ func orangeEncodeRequest(req *http.Request, code string, probe bool) (*http.Requ
 	var writer io.WriteCloser
 	switch code {
 	case "zstd":
-		writer, err = zstd.NewWriter(out, zstd.WithEncoderLevel(zstd.SpeedFastest), zstd.WithEncoderConcurrency(1), zstd.WithWindowSize(1<<20), zstd.WithLowerEncoderMem(true))
+		writer, err = zstd.NewWriter(out,
+			zstd.WithEncoderLevel(zstd.SpeedFastest),
+			zstd.WithEncoderConcurrency(1),
+			zstd.WithWindowSize(1<<20),
+			zstd.WithLowerEncoderMem(true),
+			// Orange 特有：让最快档也尝试压缩缺少重复片段的 Base64 字面量。
+			zstd.WithAllLitEntropyCompression(true),
+		)
 	case "gzip":
 		writer, err = gzip.NewWriterLevel(out, gzip.BestSpeed)
 	default:
