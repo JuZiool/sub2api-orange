@@ -12,6 +12,12 @@ export default {
     apply: 'Apply policy', applied: 'Applied. Other instances may take about 15 seconds to sync.', recommend: 'Test passed. Apply the suggested policy to enable it.',
     review: 'Could not verify support. Check the model, endpoint and response status.', failed: 'Action failed. Refresh and check the account, endpoint and model.',
     policyHint: 'Apply without entering a model. Only smaller request bodies are sent compressed. An unsupported encoding may fail the current request. Explicit rejection pauses that algorithm without an extra retry.',
+    streamUpload: 'Stream large uploads', streamOff: 'Not enabled', streamGrants: 'Verified for this endpoint: {codecs}',
+    streamHint: 'Requests of at least 4 MiB are compressed during upload if the first chunk saves enough space. Otherwise, compression finishes before a fixed-length upload.',
+    streamCost: 'Send one short test request using the active codec ({codec}). Charges may apply. A successful test enables streaming for this codec and endpoint immediately.',
+    streamEnable: 'Verify and enable streaming', streamDisable: 'Disable all streaming uploads for this endpoint',
+    streamEnabled: 'Test passed. Streaming uploads are enabled.', streamFailed: 'Streaming test failed. This codec will continue using fixed-length uploads.',
+    streamDisabled: 'Fixed-length uploads restored for this endpoint. The compression policy is unchanged.',
     traffic: 'Account request body savings', day: 'Last 24 hours', week: 'Last 7 days', saved: 'Saved', empty: 'No verified samples',
     samples: '{valid} verified · {compressed} compressed · {excluded} excluded',
     scope: 'OpenAI HTTP streams with first-token records across this account. Excludes retries, account switches, incomplete samples, responses and network overhead.'

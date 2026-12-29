@@ -12,6 +12,12 @@ export default {
     apply: '应用策略', applied: '已应用。其他实例可能需要约 15 秒同步。', recommend: '测试通过，已选中推荐策略。点击应用后生效。',
     review: '未验证成功。请检查模型、接口及上游响应状态。', failed: '操作失败。请刷新后检查账号、接口和模型。',
     policyHint: '可直接应用，无需填写模型。仅在请求体变小时发送压缩数据。上游不支持时，当前请求可能失败，系统会暂停被明确拒绝的算法，不额外重发。',
+    streamUpload: '大请求流式上传', streamOff: '未启用', streamGrants: '本接口已验证：{codecs}',
+    streamHint: '请求体至少为 4 MiB，且首段压缩节省的空间足以抵消后续开销时，才会边压缩边上传。否则仍定长发送。',
+    streamCost: '使用当前生效的 {codec} 发送 1 次短文本请求，可能产生费用。通过后立即为本接口启用 {codec} 流式上传。',
+    streamEnable: '验证并启用流式上传', streamDisable: '停用本接口所有流式上传',
+    streamEnabled: '验证通过，已启用流式上传。', streamFailed: '流式验证未通过，当前算法仍使用定长上传。',
+    streamDisabled: '本接口已恢复定长上传，压缩策略不变。',
     traffic: '账号请求体节省量', day: '近 24 小时', week: '近 7 天', saved: '节省', empty: '暂无可核验的数据',
     samples: '有效 {valid} 条 · 压缩 {compressed} 条 · 已剔除 {excluded} 条',
     scope: '统计该账号所有接口中有首字明细的 OpenAI HTTP 流式记录。排除重试、换号和信息不完整的样本，不含响应及网络开销。'

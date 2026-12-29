@@ -25,6 +25,7 @@ type OrangeCodecState struct {
 	Result      string `json:"result,omitempty"`
 	TestedAt    int64  `json:"tested_at,omitempty"`
 	Enabled     bool   `json:"enabled"`
+	Stream      bool   `json:"stream,omitempty"`
 	PausedUntil int64  `json:"paused_until,omitempty"`
 	Rejected    bool   `json:"rejected,omitempty"`
 }
@@ -48,6 +49,7 @@ type OrangeCompressionPolicy struct {
 	CredentialRevision string             `json:"-"`
 	Version            int64              `json:"version"`
 	Mode               string             `json:"mode"`
+	ActiveCoding       string             `json:"active_coding,omitempty"` // 仅返回给面板，不持久化。
 	Results            OrangeCodecResults `json:"results"`
 	Stale              bool               `json:"stale,omitempty"`
 }
@@ -64,6 +66,8 @@ func (p OrangeCompressionPolicy) Coding(now time.Time) string {
 
 func (p *OrangeCompressionPolicy) apply(mode string, now time.Time) error {
 	switch mode {
+	case "buffered":
+		return p.disableStreaming()
 	case "off", "inherit", "auto", "zstd", "gzip":
 	default:
 		return ErrOrangeCompressionInput
@@ -83,6 +87,8 @@ func (p *OrangeCompressionPolicy) apply(mode string, now time.Time) error {
 			if c.PausedUntil <= now.Unix() {
 				c.PausedUntil = 0
 			}
+		} else {
+			c.Stream = false
 		}
 	}
 	if mode != "off" && mode != "inherit" && !copy.Results.Zstd.Enabled && !copy.Results.Gzip.Enabled {
@@ -128,6 +134,7 @@ type OrangeCompressionStore interface {
 
 type OrangeCompressionProbe struct {
 	Encoding string `json:"encoding"`
+	Stream   bool   `json:"stream,omitempty"`
 	Result   string `json:"result"`
 	Status   int    `json:"status,omitempty"`
 	Raw      int64  `json:"raw"`
@@ -252,7 +259,7 @@ func (s *AccountTestService) OrangeCompression(ctx context.Context, id int64, ac
 		p = OrangeCompressionPolicy{AccountID: id, Endpoint: in.Endpoint, Version: p.Version, Target: t.target, CredentialRevision: t.revision, Mode: fallback, Stale: p.Version > 0}
 	}
 	if action == "read" {
-		report.Policy = p
+		report.Policy = p.forReport()
 		return report, nil
 	}
 	if in.Version != p.Version {
@@ -264,7 +271,7 @@ func (s *AccountTestService) OrangeCompression(ctx context.Context, id int64, ac
 			return report, err
 		}
 	case "test":
-		if (in.Mode != "auto" && in.Mode != "gzip" && in.Mode != "zstd") || strings.TrimSpace(in.Model) == "" || len(in.Model) > 256 || !t.account.IsModelSupported(in.Model) {
+		if (in.Mode != "auto" && in.Mode != "gzip" && in.Mode != "zstd" && in.Mode != "stream") || strings.TrimSpace(in.Model) == "" || len(in.Model) > 256 || !t.account.IsModelSupported(in.Model) {
 			return report, ErrOrangeCompressionInput
 		}
 		release, err := store.ClaimProbe(ctx, id)
@@ -272,12 +279,19 @@ func (s *AccountTestService) OrangeCompression(ctx context.Context, id int64, ac
 			return report, err
 		}
 		defer release()
+		if in.Mode == "stream" {
+			report.Attempts, err = s.orangeVerifyStream(ctx, t, in, &p)
+			if err != nil {
+				return report, err
+			}
+			break
+		}
 		report.Attempts, err = s.orangeRunProbes(ctx, t, in)
 		if err != nil {
 			return report, err
 		}
 		if len(report.Attempts) < 2 {
-			report.Policy = p
+			report.Policy = p.forReport()
 			return report, nil
 		}
 		for _, step := range report.Attempts {
@@ -304,6 +318,6 @@ func (s *AccountTestService) OrangeCompression(ctx context.Context, id int64, ac
 		return report, err
 	}
 	p.Version++
-	report.Policy = p
+	report.Policy = p.forReport()
 	return report, nil
 }

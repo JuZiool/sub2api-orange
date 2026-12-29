@@ -4,6 +4,6 @@ package dto
 type OrangeCompressionRequest struct {
 	Endpoint string `json:"endpoint" binding:"required,oneof=responses chat messages"`
 	Model    string `json:"model" binding:"max=256"`
-	Mode     string `json:"mode" binding:"required,oneof=inherit off auto zstd gzip"`
+	Mode     string `json:"mode" binding:"required,oneof=inherit off auto zstd gzip stream buffered"`
 	Version  *int64 `json:"version" binding:"required,gte=0"`
 }

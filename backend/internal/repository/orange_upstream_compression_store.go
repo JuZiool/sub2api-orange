@@ -3,6 +3,7 @@ package repository
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -205,6 +206,14 @@ func (s *orangePolicyStore) policy(k orangePolicyKey) (service.OrangeCompression
 }
 
 func (s *orangePolicyStore) reject(p service.OrangeCompressionPolicy, code string, explicit bool) {
+	s.updateRejectedPolicy(p, code, false, explicit)
+}
+
+func (s *orangePolicyStore) disableStream(p service.OrangeCompressionPolicy, code string) {
+	s.updateRejectedPolicy(p, code, true, false)
+}
+
+func (s *orangePolicyStore) updateRejectedPolicy(p service.OrangeCompressionPolicy, code string, streamOnly, explicit bool) {
 	k := orangePolicyKey{p.AccountID, p.Endpoint}
 	s.mu.Lock()
 	current := s.policies[k]
@@ -213,11 +222,13 @@ func (s *orangePolicyStore) reject(p service.OrangeCompressionPolicy, code strin
 		return
 	}
 	c := current.Results.Codec(code)
-	if explicit {
+	// 不支持未知长度上传不等于拒绝压缩。保留定长，绝不补发本次请求。
+	c.Stream = false
+	if !streamOnly && explicit {
 		c.Rejected = true
 		c.Result = "rejected"
 		c.Enabled = false
-	} else {
+	} else if !streamOnly {
 		c.PausedUntil = time.Now().Add(10 * time.Minute).Unix()
 	}
 	s.policies[k] = current
@@ -239,7 +250,8 @@ func (s *orangePolicyStore) reject(p service.OrangeCompressionPolicy, code strin
 // 不在数据库事务中等待模型调用。令牌到期后，旧请求不得释放下次测试的锁。
 func (s *orangePolicyStore) ClaimProbe(ctx context.Context, id int64) (func(), error) {
 	key := fmt.Sprintf("orange:compression:probe:%d", id)
-	token := time.Now().UnixNano()
+	// 跨进程和低精度时钟下也要区分前后两次测试，避免旧请求误删新锁。
+	token := rand.Text()
 	ok, err := s.redis.SetNX(ctx, key, token, 90*time.Second).Result()
 	if err != nil {
 		return nil, err

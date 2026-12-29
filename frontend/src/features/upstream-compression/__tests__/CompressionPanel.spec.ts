@@ -4,6 +4,7 @@ import { createI18n } from 'vue-i18n'
 import type { Account } from '@/types'
 import zh from '@/i18n/locales/zh/orangeUpstreamCompression'
 import CompressionPanel from '../CompressionPanel.vue'
+import StreamUploadControls from '../StreamUploadControls.vue'
 import { summarize } from '../types'
 
 const api = vi.hoisted(() => ({ read: vi.fn(), test: vi.fn(), apply: vi.fn(), stats: vi.fn() }))
@@ -111,6 +112,111 @@ describe('upstream compression', () => {
     await flushPromises()
     expect(api.stats).toHaveBeenCalledWith(168, expect.any(AbortSignal))
     expect(w.text()).toContain('50.0%')
+    w.unmount()
+  })
+})
+
+describe('streaming request uploads', () => {
+  const active = {
+    version: 7, mode: 'auto', active_coding: 'gzip',
+    results: { zstd: { enabled: false }, gzip: { enabled: true, result: 'passed' } }
+  }
+  const granted = { ...active, version: 8, results: { ...active.results, gzip: { ...active.results.gzip, stream: true } } }
+  const streamAttempt = { encoding: 'gzip', raw: 260, sent: 149, result: 'passed', stream: true }
+
+  async function open(current: object, a = account) {
+    api.read.mockResolvedValue({ policy: current })
+    const w = panel(a)
+    w.get('details').element.open = true
+    await w.get('details').trigger('toggle')
+    await flushPromises()
+    return w
+  }
+
+  it.each([
+    { ...active, active_coding: undefined }, { ...active, active_coding: 'identity' },
+    { ...active, stale: true }, { ...active, mode: 'off' }, { ...active, mode: 'inherit' },
+    { ...active, active_coding: 'zstd' }
+  ])('does not offer a probe for unknown, inactive or stale policies: %j', async (p) => {
+    const w = await open(p)
+    expect(w.text()).not.toContain('验证并启用流式上传')
+    expect(api.test).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('verifies the applied codec exactly once, without changing the selected compression mode', async () => {
+    const w = await open(active, { ...account, platform: 'anthropic' })
+    const controls = w.getComponent(StreamUploadControls)
+    const selector = w.get('select[aria-label="压缩策略"]')
+    expect(selector.findAll('option').map(o => o.element.value)).toEqual(['inherit', 'off', 'auto', 'zstd', 'gzip'])
+    await selector.setValue('zstd')
+    expect(controls.text()).toContain('Gzip · 未启用')
+    expect(controls.text()).toContain('4 MiB')
+    expect(controls.text()).toContain('1 次短文本请求，可能产生费用')
+    expect(api.test).not.toHaveBeenCalled()
+    await controls.get('input').setValue('  ')
+    expect(controls.get('button').element.disabled).toBe(true)
+    await controls.get('input').setValue('  claude-text  ')
+    await w.setProps({ disabled: true })
+    expect(controls.get('button').element.disabled).toBe(true)
+    await w.setProps({ disabled: false })
+    api.test.mockResolvedValue({ policy: granted, attempts: [streamAttempt] })
+    await controls.get('button').trigger('click')
+    await flushPromises()
+    expect(api.test).toHaveBeenCalledTimes(1)
+    expect(api.test).toHaveBeenCalledWith('messages', 'stream', 7, 'claude-text', expect.any(AbortSignal))
+    expect(api.apply).not.toHaveBeenCalled()
+    expect(w.get('[role=status]').text()).toBe('验证通过，已启用流式上传。')
+    expect(controls.text()).toContain('Gzip · 已启用')
+    expect(controls.text()).not.toContain('验证并启用流式上传')
+    expect(w.get('details details').text()).not.toContain('260 B')
+    expect(controls.text()).toContain('260 B → 149 B')
+    expect((selector.element as HTMLSelectElement).value).toBe('zstd')
+    w.unmount()
+  })
+
+  it('stays buffered when only ordinary compression has passed', async () => {
+    const w = await open(active)
+    api.test.mockResolvedValue({ policy: active, attempts: [{ ...streamAttempt, result: 'rejected', status: 411 }] })
+    await w.getComponent(StreamUploadControls).get('button').trigger('click')
+    await flushPromises()
+    expect(w.get('[role=status]').text()).toContain('仍使用定长上传')
+    expect(w.getComponent(StreamUploadControls).text()).toContain('明确拒绝 411')
+    expect(w.text()).toContain('Gzip · 未启用')
+    expect(api.apply).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('revokes all stream grants without a model, another probe or an ordinary policy change', async () => {
+    const both = { ...granted, results: { ...granted.results, zstd: { enabled: true, stream: true } } }
+    const w = await open(both)
+    const controls = w.getComponent(StreamUploadControls)
+    expect(controls.text()).toContain('本接口已验证：Zstd / Gzip')
+    await w.setProps({ selectedModel: '' })
+    api.apply.mockResolvedValue({ policy: { ...active, version: 9 } })
+    await controls.get('button').trigger('click')
+    await flushPromises()
+    expect(api.apply).toHaveBeenCalledWith('responses', 'buffered', 8, expect.any(AbortSignal))
+    expect(api.test).not.toHaveBeenCalled()
+    expect(w.get('[role=status]').text()).toContain('压缩策略不变')
+    expect(controls.text()).toContain('Gzip · 未启用')
+    expect(controls.text()).not.toContain('停用本接口')
+    w.unmount()
+  })
+
+  it('ignores a late grant after cancellation', async () => {
+    const w = await open(active)
+    let complete!: (report: object) => void
+    api.test.mockReturnValue(new Promise(resolve => { complete = resolve }))
+    const controls = w.getComponent(StreamUploadControls)
+    await controls.get('button').trigger('click')
+    expect(controls.get('button').element.disabled).toBe(true)
+    await controls.findAll('button').find(b => b.text() === '停止')!.trigger('click')
+    expect(api.test.mock.calls[0][4].aborted).toBe(true)
+    complete({ policy: granted, attempts: [streamAttempt] })
+    await flushPromises()
+    expect(controls.text()).toContain('Gzip · 未启用')
+    expect(w.text()).not.toContain('已启用流式上传')
     w.unmount()
   })
 })

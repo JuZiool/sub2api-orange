@@ -14,10 +14,11 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-func (s *AccountTestService) orangeRunProbes(ctx context.Context, t orangeProbeTarget, in OrangeCompressionInput) ([]OrangeCompressionProbe, error) {
-	ctx, cancel := context.WithTimeout(ctx, 75*time.Second)
-	defer cancel()
+func orangeProbePayload(t orangeProbeTarget, in OrangeCompressionInput) ([]byte, error) {
 	model := orangeAccountTestModel(t.account, in.Model)
+	if in.Mode == "stream" && t.account.IsOpenAI() && IsGPTImageGenerationModel(model) {
+		return nil, ErrOrangeCompressionInput
+	}
 	var payload map[string]any
 	switch in.Endpoint {
 	case "responses":
@@ -35,7 +36,13 @@ func (s *AccountTestService) orangeRunProbes(ctx context.Context, t orangeProbeT
 		}
 		payload["max_tokens"] = 128
 	}
-	body, err := json.Marshal(payload)
+	return json.Marshal(payload)
+}
+
+func (s *AccountTestService) orangeRunProbes(ctx context.Context, t orangeProbeTarget, in OrangeCompressionInput) ([]OrangeCompressionProbe, error) {
+	ctx, cancel := context.WithTimeout(ctx, 75*time.Second)
+	defer cancel()
+	body, err := orangeProbePayload(t, in)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +65,7 @@ func (s *AccountTestService) orangeRunProbes(ctx context.Context, t orangeProbeT
 }
 
 func (s *AccountTestService) orangeProbe(ctx context.Context, t orangeProbeTarget, in OrangeCompressionInput, body []byte, coding string) OrangeCompressionProbe {
-	step := OrangeCompressionProbe{Encoding: coding, Result: "unknown", Raw: int64(len(body))}
+	step := OrangeCompressionProbe{Encoding: coding, Stream: in.Mode == "stream", Result: "unknown", Raw: int64(len(body))}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	ctx = context.WithValue(ctx, orangeProbeKey{}, &step)
@@ -89,10 +96,18 @@ func (s *AccountTestService) orangeProbe(ctx context.Context, t orangeProbeTarge
 	defer resp.Body.Close()
 	step.Status = resp.StatusCode
 	if resp.Request == nil || resp.Request.URL == nil || OrangeCompressionTarget(resp.Request.URL) != t.target ||
-		orangeEncoding(resp.Request.Header.Get("Content-Encoding")) != coding || resp.Request.ContentLength <= 0 {
+		orangeEncoding(resp.Request.Header.Get("Content-Encoding")) != coding {
 		return step
 	}
-	step.Sent = resp.Request.ContentLength
+	if step.Stream {
+		if !step.observeStreamUpload(resp.Request) {
+			return step
+		}
+	} else if resp.Request.ContentLength > 0 {
+		step.Sent = resp.Request.ContentLength
+	} else {
+		return step
+	}
 	if step.Status != http.StatusOK {
 		if coding != "identity" && (step.Status == 415 || step.Status == 400) {
 			data, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))

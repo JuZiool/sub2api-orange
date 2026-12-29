@@ -22,7 +22,7 @@ func orangeBase64JSON(text string, size int) []byte {
 func TestOrangeCompressionZstdBase64(t *testing.T) {
 	body := orangeBase64JSON("describe", 192<<10)
 	req := orangeReq(t, "https://example.test/v1/responses", body)
-	wire, reason, _ := orangeEncodeRequest(req, "zstd", false)
+	wire, reason, _ := orangeEncodeRequest(req, "zstd", false, false)
 	defer wire.Body.Close()
 	require.Equal(t, "compressed", reason)
 	require.Equal(t, "zstd", wire.Header.Get("Content-Encoding"))
@@ -42,7 +42,7 @@ func BenchmarkOrangeZstdEntropy(b *testing.B) {
 		b.ReportAllocs()
 		var sent int64
 		for b.Loop() {
-			wire, reason, _ := orangeEncodeRequest(req, "zstd", false)
+			wire, reason, _ := orangeEncodeRequest(req, "zstd", false, false)
 			if reason != "compressed" {
 				b.Fatal(reason)
 			}

@@ -203,6 +203,9 @@ func OrangeObserveHeaders(req *http.Request, resp *http.Response) {
 	}
 	if sent := resp.Request; sent != nil {
 		t.detail.SentBytes = orangeRequestBytes(sent)
+		if sent.ContentLength < 0 && t.writes == 1 && !t.wrote.IsZero() {
+			t.detail.SentBytes = OrangeUploadedBytes(sent)
+		}
 		t.detail.RequestEncoding = orangeEncoding(sent.Header.Get("Content-Encoding"))
 	}
 	t.detail.ResponseEncoding = orangeEncoding(resp.Header.Get("Content-Encoding"))

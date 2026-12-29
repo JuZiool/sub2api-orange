@@ -69,7 +69,7 @@ func TestOrangeCompressionBoundaries(t *testing.T) {
 	for _, code := range []string{"gzip", "zstd"} {
 		req := orangeReq(t, "https://example.test/v1/responses", data)
 		req.Header["content-length"] = []string{"16384"}
-		wire, reason, duration := orangeEncodeRequest(req, code, false)
+		wire, reason, duration := orangeEncodeRequest(req, code, false, false)
 		require.Equal(t, "compressed", reason)
 		require.NotNil(t, duration)
 		require.NotSame(t, req, wire)
@@ -88,20 +88,24 @@ func TestOrangeCompressionBoundaries(t *testing.T) {
 		original, err := io.ReadAll(plain)
 		require.NoError(t, err)
 		require.Equal(t, data, original)
+		require.NoError(t, wire.Body.Close())
 	}
 	for name, change := range map[string]func(*http.Request){
-		"signature": func(r *http.Request) { r.Header.Set("Signature", "abc") },
-		"already":   func(r *http.Request) { r.Header["content-encoding"] = []string{"gzip"} },
-		"stream":    func(r *http.Request) { r.GetBody = nil },
-		"binary":    func(r *http.Request) { r.Header.Set("Content-Type", "multipart/form-data") },
-		"length":    func(r *http.Request) { r.ContentLength++ },
-		"small":     func(r *http.Request) { r.ContentLength-- },
-		"large":     func(r *http.Request) { r.ContentLength = 64<<20 + 1 },
+		"signature":  func(r *http.Request) { r.Header.Set("Signature", "abc") },
+		"chunked":    func(r *http.Request) { r.Header["transfer-encoding"] = []string{"chunked"} },
+		"trailer":    func(r *http.Request) { r.Header.Set("Trailer", "Digest") },
+		"unreadable": func(r *http.Request) { r.GetBody = func() (io.ReadCloser, error) { return nil, io.ErrClosedPipe } },
+		"already":    func(r *http.Request) { r.Header["content-encoding"] = []string{"gzip"} },
+		"stream":     func(r *http.Request) { r.GetBody = nil },
+		"binary":     func(r *http.Request) { r.Header.Set("Content-Type", "multipart/form-data") },
+		"length":     func(r *http.Request) { r.ContentLength++ },
+		"small":      func(r *http.Request) { r.ContentLength-- },
+		"large":      func(r *http.Request) { r.ContentLength = 64<<20 + 1 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			req := orangeReq(t, "https://example.test/v1/responses", data)
 			change(req)
-			wire, _, _ := orangeEncodeRequest(req, "zstd", false)
+			wire, _, _ := orangeEncodeRequest(req, "zstd", false, false)
 			require.Same(t, req, wire)
 			raw, err := io.ReadAll(req.Body)
 			require.NoError(t, err)
@@ -109,16 +113,14 @@ func TestOrangeCompressionBoundaries(t *testing.T) {
 		})
 	}
 	req := orangeReq(t, "https://example.test/v1/responses", data)
-	orangeEncodingSlots <- struct{}{}
-	orangeEncodingSlots <- struct{}{}
-	_, reason, _ := orangeEncodeRequest(req, "gzip", false)
-	<-orangeEncodingSlots
-	<-orangeEncodingSlots
+	orangeEncodingCPU.Add(8)
+	_, reason, _ := orangeEncodeRequest(req, "gzip", false, false)
+	orangeEncodingCPU.Add(-8)
 	require.Equal(t, "busy", reason)
 	_, err := rand.Read(data)
 	require.NoError(t, err)
 	for _, code := range []string{"gzip", "zstd"} {
-		got, why, _ := orangeEncodeRequest(req, code, false)
+		got, why, _ := orangeEncodeRequest(req, code, false, false)
 		require.Same(t, req, got)
 		require.Equal(t, "not_smaller", why)
 	}
@@ -127,15 +129,16 @@ func TestOrangeCompressionBoundaries(t *testing.T) {
 
 func TestOrangeCompressionStrictSizeLimit(t *testing.T) {
 	const n = upstreamGzipMinBodyBytes
-	out := &orangeOutput{data: make([]byte, 0, orangeOutputLimit(n, false)), ctx: context.Background()}
+	out := &orangeOutput{limit: orangeOutputLimit(n, false), ctx: context.Background()}
+	defer out.release()
 	written, err := out.Write(make([]byte, n-1))
 	require.NoError(t, err)
 	require.Equal(t, n-1, written)
 	_, err = out.Write([]byte{1})
 	require.ErrorIs(t, err, io.ErrShortBuffer)
-	require.Len(t, out.data, n-1)
+	require.Equal(t, int64(n-1), out.size)
 	require.Greater(t, orangeOutputLimit(n, true), int64(n))
-	require.LessOrEqual(t, orangeOutputLimit(upstreamGzipMaxBodyBytes, false)+orangeChunk, int64(orangeBufferBudget))
+	require.LessOrEqual(t, orangeOutputLimit(upstreamGzipMaxBodyBytes, false)+orangeChunk, orangeMemoryBudget(0))
 }
 
 func TestOrangeCompressionSmallSavings(t *testing.T) {
@@ -146,7 +149,7 @@ func TestOrangeCompressionSmallSavings(t *testing.T) {
 	for _, code := range []string{"gzip", "zstd"} {
 		t.Run(code, func(t *testing.T) {
 			req := orangeReq(t, "https://example.test/responses", data)
-			wire, reason, _ := orangeEncodeRequest(req, code, false)
+			wire, reason, _ := orangeEncodeRequest(req, code, false, false)
 			require.Equal(t, "compressed", reason)
 			require.Less(t, wire.ContentLength, req.ContentLength)
 			require.Greater(t, wire.ContentLength, req.ContentLength*9/10)
@@ -454,7 +457,7 @@ func BenchmarkOrangeCompression(b *testing.B) {
 			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				wire, why, _ := orangeEncodeRequest(req, code, false)
+				wire, why, _ := orangeEncodeRequest(req, code, false, false)
 				if why != "compressed" {
 					b.Fatal(why)
 				}
