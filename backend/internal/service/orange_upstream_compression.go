@@ -66,6 +66,8 @@ func (p OrangeCompressionPolicy) Coding(now time.Time) string {
 
 func (p *OrangeCompressionPolicy) apply(mode string, now time.Time) error {
 	switch mode {
+	case "stream":
+		return p.enableStreaming(now)
 	case "buffered":
 		return p.disableStreaming()
 	case "off", "inherit", "auto", "zstd", "gzip":

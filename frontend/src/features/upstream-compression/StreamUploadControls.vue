@@ -8,17 +8,24 @@
     </summary>
     <p class="leading-5 text-gray-500 dark:text-dark-300">{{ t('oc.streamHint') }}</p>
     <template v-if="codec && !enabled">
-      <label class="flex flex-col gap-1 font-medium">
-        {{ t('oc.model') }}
-        <input v-model.trim="model" class="input" maxlength="256" :placeholder="t('oc.modelHint')" :disabled="busy" @keydown.enter.prevent />
-      </label>
-      <p class="leading-5 text-gray-500 dark:text-dark-300">{{ t('oc.streamCost', { codec: t('oc.' + codec) }) }}</p>
-      <div class="flex flex-wrap gap-2">
-        <button type="button" class="btn btn-secondary btn-sm" :disabled="disabled || busy || !model" @click="emit('verify')">
-          {{ t('oc.streamEnable') }}
-        </button>
-        <button v-if="testing" type="button" class="btn btn-secondary btn-sm" @click="emit('stop')">{{ t('oc.stop') }}</button>
-      </div>
+      <p class="leading-5 text-gray-500 dark:text-dark-300">{{ t('oc.streamDirectHint') }}</p>
+      <button type="button" class="btn btn-primary btn-sm" :disabled="disabled || busy" @click="emit('enable')">
+        {{ t('oc.streamDirect') }}
+      </button>
+      <details class="space-y-2">
+        <summary class="cursor-pointer font-medium">{{ t('oc.streamOptional') }}</summary>
+        <label class="flex flex-col gap-1 font-medium">
+          {{ t('oc.model') }}
+          <input v-model.trim="model" class="input" maxlength="256" :placeholder="t('oc.modelHint')" :disabled="busy" @keydown.enter.prevent />
+        </label>
+        <p class="leading-5 text-gray-500 dark:text-dark-300">{{ t('oc.streamCost', { codec: t('oc.' + codec) }) }}</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="disabled || busy || !model" @click="emit('verify')">
+            {{ t('oc.streamEnable') }}
+          </button>
+          <button v-if="testing" type="button" class="btn btn-secondary btn-sm" @click="emit('stop')">{{ t('oc.stop') }}</button>
+        </div>
+      </details>
     </template>
     <p v-if="attempt" class="flex flex-wrap justify-between gap-1 tabular-nums">
       <span>{{ t('oc.' + attempt.encoding) }} · {{ t('oc.' + attempt.result) }} {{ attempt.status || '' }}</span>
@@ -45,7 +52,7 @@ const props = defineProps<{
   testing: boolean
   disabled?: boolean
 }>()
-const emit = defineEmits<{ verify: []; disable: []; stop: [] }>()
+const emit = defineEmits<{ enable: []; verify: []; disable: []; stop: [] }>()
 const model = defineModel<string>({ required: true })
 const { t } = useI18n()
 const codec = computed(() => streamCodec(props.policy))

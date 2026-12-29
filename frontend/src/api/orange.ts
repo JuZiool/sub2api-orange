@@ -24,7 +24,7 @@ export function compressionAPI(id: number) {
   return {
     read: async (endpoint: Endpoint, signal: AbortSignal) =>
       (await apiClient.get<Report>(path, { params: { endpoint }, signal })).data,
-    apply: async (endpoint: Endpoint, mode: Mode | 'buffered', version: number, signal: AbortSignal) =>
+    apply: async (endpoint: Endpoint, mode: Mode | 'stream' | 'buffered', version: number, signal: AbortSignal) =>
       (await apiClient.put<Report>(path, { endpoint, mode, version }, { signal })).data,
     test: async (endpoint: Endpoint, mode: Mode | 'stream', version: number, model: string, signal: AbortSignal) =>
       (await apiClient.post<Report>(path + '/test', { endpoint, mode, version, model }, { signal, timeout: 85000 })).data,

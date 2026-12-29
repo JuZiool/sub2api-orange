@@ -1,4 +1,4 @@
-// Orange 特有：流式能力只由管理员单独验证；普通压缩测试不能授予未知长度上传权限。
+// Orange 特有：管理员可以直接启用流式上传，也可先做一次可选验证。
 package service
 
 import (
@@ -12,6 +12,24 @@ func (p OrangeCompressionPolicy) forReport() OrangeCompressionPolicy {
 	return p
 }
 
+func (p OrangeCompressionPolicy) streamCoding(now time.Time) (string, error) {
+	coding := p.Coding(now)
+	if p.Stale || p.Version == 0 || coding == "identity" {
+		return "", ErrOrangeCompressionInput
+	}
+	return coding, nil
+}
+
+func (p *OrangeCompressionPolicy) enableStreaming(now time.Time) error {
+	coding, err := p.streamCoding(now)
+	if err != nil {
+		return err
+	}
+	// 只保存当前生效算法的开关；直接开启不代表已通过上游验证。
+	p.Results.Codec(coding).Stream = true
+	return nil
+}
+
 func (p *OrangeCompressionPolicy) disableStreaming() error {
 	if p.Stale || p.Version == 0 {
 		return ErrOrangeCompressionInput
@@ -23,9 +41,9 @@ func (p *OrangeCompressionPolicy) disableStreaming() error {
 }
 
 func (s *AccountTestService) orangeVerifyStream(ctx context.Context, t orangeProbeTarget, in OrangeCompressionInput, p *OrangeCompressionPolicy) ([]OrangeCompressionProbe, error) {
-	coding := p.Coding(time.Now())
-	if p.Stale || p.Version == 0 || coding == "identity" {
-		return nil, ErrOrangeCompressionInput
+	coding, err := p.streamCoding(time.Now())
+	if err != nil {
+		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

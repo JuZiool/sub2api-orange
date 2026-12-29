@@ -92,6 +92,59 @@ func orangeStreamControlFixture(t *testing.T) (*AccountTestService, *orangeStrea
 	return s, up, in
 }
 
+func TestOrangeCompressionStreamDirect(t *testing.T) {
+	for _, code := range []string{"zstd", "gzip"} {
+		t.Run(code, func(t *testing.T) {
+			s, up, in := orangeStreamControlFixture(t)
+			if code == "gzip" {
+				up.policy.Results.Zstd.PausedUntil = time.Now().Add(time.Hour).Unix()
+			}
+			in.Model = ""
+			up.locked = true // 应用策略不能占用探测锁或发起测试。
+			before := up.policy.Results
+			want := before
+			want.Codec(code).Stream = true
+			report, err := s.OrangeCompression(t.Context(), 1, "apply", in)
+			require.NoError(t, err)
+			require.Empty(t, report.Attempts)
+			require.Equal(t, code, report.Policy.ActiveCoding)
+			require.Equal(t, "auto", report.Policy.Mode)
+			require.Equal(t, want, report.Policy.Results)
+			require.Equal(t, want, up.policy.Results)
+			require.Equal(t, in.Version+1, report.Policy.Version)
+			_, err = s.OrangeCompression(t.Context(), 1, "apply", in)
+			require.ErrorIs(t, err, ErrOrangeCompressionConflict)
+			in.Mode, in.Version = "buffered", report.Policy.Version
+			disabled, err := s.OrangeCompression(t.Context(), 1, "apply", in)
+			require.NoError(t, err)
+			require.Equal(t, before, disabled.Policy.Results)
+			require.True(t, up.locked)
+			require.Empty(t, up.calls)
+		})
+	}
+}
+
+func TestOrangeCompressionStreamDirectGuards(t *testing.T) {
+	s, up, in := orangeStreamControlFixture(t)
+	in.Model = ""
+	for _, mode := range []string{"off", "inherit", "zstd"} {
+		up.policy.Mode = mode
+		up.policy.Results.Zstd.Rejected = true
+		_, err := s.OrangeCompression(t.Context(), 1, "apply", in)
+		require.ErrorIs(t, err, ErrOrangeCompressionInput)
+	}
+	up.policy.Results.Zstd.Rejected = false
+	up.policy.Results.Zstd.PausedUntil = time.Now().Add(time.Hour).Unix()
+	_, err := s.OrangeCompression(t.Context(), 1, "apply", in)
+	require.ErrorIs(t, err, ErrOrangeCompressionInput)
+	up.policy.Mode = "auto"
+	s.accountRepo.(*accountTestLoggingRepo).account.Credentials["api_key"] = "changed"
+	_, err = s.OrangeCompression(t.Context(), 1, "apply", in)
+	require.ErrorIs(t, err, ErrOrangeCompressionInput)
+	require.Equal(t, in.Version, up.policy.Version)
+	require.Empty(t, up.calls)
+}
+
 func TestOrangeCompressionStreamProbeAndDisable(t *testing.T) {
 	s, up, in := orangeStreamControlFixture(t)
 	// 自动模式下 Zstd 暂停时应验证实际选择的 Gzip，不重发原文或切换算法。
@@ -156,7 +209,7 @@ func TestOrangeCompressionStreamFailuresKeepBufferedPolicy(t *testing.T) {
 func TestOrangeCompressionStreamAuthorization(t *testing.T) {
 	s, up, in := orangeStreamControlFixture(t)
 	for _, tc := range []struct{ action, mode, model string }{
-		{"apply", "stream", in.Model}, {"test", "buffered", in.Model}, {"test", "stream", ""}, {"test", "stream", "paint"},
+		{"apply", "invalid", in.Model}, {"test", "buffered", in.Model}, {"test", "stream", ""}, {"test", "stream", "paint"},
 	} {
 		bad := in
 		bad.Model, bad.Mode = tc.model, tc.mode

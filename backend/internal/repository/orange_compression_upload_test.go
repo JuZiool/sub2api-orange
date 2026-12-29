@@ -220,6 +220,25 @@ func TestOrangeStreamRejection(t *testing.T) {
 			require.Equal(t, tc.want != "off", p.Coding(time.Now()) == "zstd")
 			require.NoError(t, mock.ExpectationsWereMet())
 			orangeCheckReleased(t)
+			if tc.want == "buffered" {
+				// 仅下一次独立请求改定长，普通压缩仍生效。
+				next := orangeReq(t, req.URL.String(), data)
+				client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					defer r.Body.Close()
+					calls++
+					require.Equal(t, "zstd", r.Header.Get("Content-Encoding"))
+					require.Positive(t, r.ContentLength)
+					n, err := io.Copy(io.Discard, r.Body)
+					require.NoError(t, err)
+					require.Equal(t, r.ContentLength, n)
+					return &http.Response{StatusCode: 200, Request: r, Body: http.NoBody}, nil
+				})
+				resp, err = up.orangeRequestClient(client, next, 1, "").Do(next)
+				require.NoError(t, err)
+				require.NoError(t, resp.Body.Close())
+				require.Equal(t, 2, calls)
+				orangeCheckReleased(t)
+			}
 		})
 	}
 }
@@ -245,12 +264,23 @@ func TestOrangeStreamProbeHTTP(t *testing.T) {
 			a := &service.Account{ID: 1, Type: "apikey", Platform: "openai", Credentials: map[string]any{"base_url": srv.URL, "api_key": "local-test"}}
 			up := &orangeProbeStub{HTTPUpstream: NewHTTPUpstream(cfg)}
 			svc := service.NewAccountTestService(orangeAccountStub{account: a}, nil, nil, nil, nil, up, cfg, nil)
-			in := service.OrangeCompressionInput{Endpoint: "responses", Mode: code, Model: "gpt-5.2"}
+			in := service.OrangeCompressionInput{Endpoint: "responses", Mode: code}
 			report, err := svc.OrangeCompression(t.Context(), 1, "apply", in)
 			require.NoError(t, err)
 			require.False(t, report.Policy.Results.Codec(code).Stream)
 			require.Zero(t, calls.Load())
 			in.Mode, in.Version = "stream", report.Policy.Version
+			report, err = svc.OrangeCompression(t.Context(), 1, "apply", in)
+			require.NoError(t, err)
+			require.True(t, report.Policy.Results.Codec(code).Stream)
+			require.Empty(t, report.Policy.Results.Codec(code).Result)
+			require.Empty(t, report.Attempts)
+			in.Mode, in.Version = "buffered", report.Policy.Version
+			report, err = svc.OrangeCompression(t.Context(), 1, "apply", in)
+			require.NoError(t, err)
+			require.False(t, report.Policy.Results.Codec(code).Stream)
+			require.Zero(t, calls.Load())
+			in.Mode, in.Version, in.Model = "stream", report.Policy.Version, "gpt-5.2"
 			report, err = svc.OrangeCompression(t.Context(), 1, "test", in)
 			require.NoError(t, err)
 			require.Len(t, report.Attempts, 1)

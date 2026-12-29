@@ -54,8 +54,8 @@
             </div>
           </details>
           <StreamUploadControls v-model="model" :policy="policy" :attempt="report?.attempts?.find(row => row.stream)"
-            :busy="busy" :testing="testing === 'stream'" :disabled="disabled"
-            @verify="run('stream')" @disable="run('buffered')" @stop="stop" />
+            :busy="busy" :testing="testing === 'verify'" :disabled="disabled"
+            @enable="run('stream')" @verify="run('verify')" @disable="run('buffered')" @stop="stop" />
         </template>
         <CompressionStats v-if="account?.platform === 'openai'" :account-id="account.id" />
       </template>
@@ -101,7 +101,7 @@ const model = ref(props.selectedModel || '')
 const mode = ref<Mode>('inherit')
 const message = ref('')
 const failed = ref(false)
-const testing = ref<'test' | 'stream'>()
+const testing = ref<'test' | 'verify'>()
 const busy = ref(false)
 const report = ref<Report>()
 const policy = computed(() => report.value?.policy)
@@ -127,16 +127,17 @@ function stop() {
 function toggle(e: Event) {
   opened.value = (e.currentTarget as HTMLDetailsElement).open
 }
-async function run(action: 'test' | 'apply' | 'read' | 'stream' | 'buffered', choice: Mode = 'auto') {
+async function run(action: 'test' | 'apply' | 'read' | 'stream' | 'verify' | 'buffered', choice: Mode = 'auto') {
   if (!props.account || dirty.value || !opened.value) return
   if (action !== 'read' && (busy.value || props.disabled)) return
   const codec = streamCodec(policy.value)
-  if (action === 'stream' && (!model.value || !codec || policy.value?.results[codec].stream)) return
+  if ((action === 'stream' || action === 'verify') && (!codec || policy.value?.results[codec].stream)) return
+  if (action === 'verify' && !model.value.trim()) return
   stop()
   const controller = pending = new AbortController()
   const { signal } = controller
   failed.value = false
-  testing.value = action === 'test' || action === 'stream' ? action : undefined
+  testing.value = action === 'test' || action === 'verify' ? action : undefined
   busy.value = true
   message.value = t(testing.value ? 'oc.testing' : 'oc.loading')
   const api = compressionAPI(props.account.id)
@@ -145,14 +146,20 @@ async function run(action: 'test' | 'apply' | 'read' | 'stream' | 'buffered', ch
     let result: Report
     if (action === 'read') {
       result = await api.read(endpoint.value, signal)
-    } else if (action === 'apply' || action === 'buffered') {
-      result = await api.apply(endpoint.value, action === 'buffered' ? action : choice, version, signal)
+    } else if (action === 'test' || action === 'verify') {
+      result = await api.test(endpoint.value, action === 'verify' ? 'stream' : choice, version, model.value, signal)
     } else {
-      result = await api.test(endpoint.value, action === 'stream' ? action : choice, version, model.value, signal)
+      result = await api.apply(endpoint.value, action === 'apply' ? choice : action, version, signal)
     }
     if (signal.aborted) return
     report.value = result
     if (action === 'stream') {
+      const active = streamCodec(result.policy)
+      failed.value = !active || !result.policy.results[active].stream
+      message.value = t(failed.value ? 'oc.failed' : 'oc.streamDirectEnabled')
+      return
+    }
+    if (action === 'verify') {
       // 自动策略可能在等待期间切换算法，以实际探测和保存结果为准。
       const attempt = result.attempts?.find(row => row.stream)
       failed.value = attempt?.result !== 'passed' || attempt.encoding === 'identity' || !result.policy.results[attempt.encoding].stream
