@@ -19,19 +19,23 @@ afterEach(() => {
 })
 
 const alias = { paint: ' gpt-image-2 ' }
+const patterns = { '*': 'gpt-5.5', 'paint-*': 'gpt-image-2', 'paint-chat': 'gpt-5.5' }
 const passthrough = { openai_passthrough: true }
 const filtered = { ...passthrough, openai_passthrough_model_filter: true }
 it.each([
   { name: '普通生图别名', model: 'paint', mapping: alias, extra: {}, image: true },
+  { name: '手动输入匹配最长前缀', model: 'paint-cat', mapping: patterns, extra: {}, image: true, manual: true },
+  { name: '精确文本别名优先于生图通配符', model: 'paint-chat', mapping: patterns, extra: {}, image: false },
+  { name: '筛选透传忽略生图通配符', model: 'paint-cat', mapping: patterns, extra: filtered, image: false },
   { name: '透传忽略旧映射', model: 'paint', mapping: alias, extra: passthrough, image: false },
   { name: '透传筛选只使用公开名', model: 'paint', mapping: alias, extra: filtered, image: false },
   { name: '旧透传开关', model: 'paint', mapping: alias, extra: { openai_oauth_passthrough: true }, image: false },
   { name: '无映射的文本模型', model: 'paint', mapping: undefined, extra: {}, image: false },
   { name: '无映射的生图模型', model: 'gpt-image-2', mapping: undefined, extra: {}, image: true },
   { name: '图片名称映射到文本', model: 'gpt-image-2', mapping: { 'gpt-image-2': 'gpt-5.5' }, extra: {}, image: false }
-])('$name 时只发送对应的提示词', async ({ model, mapping, extra, image }) => {
+])('$name 时只发送对应的提示词', async ({ model, mapping, extra, image, manual }) => {
   localStorage.setItem(ORANGE_ACCOUNT_TEST_PROMPT_STORAGE_KEY, '已记忆的文本')
-  getAvailableModels.mockResolvedValue([{ id: model, display_name: model }])
+  getAvailableModels.mockResolvedValue(manual ? [] : [{ id: model, display_name: model }])
   const send = vi.fn<typeof fetch>().mockResolvedValue(new Response('data: {"type":"test_complete","success":true}\n'))
   vi.stubGlobal('fetch', send)
   const wrapper = mount(AccountTestModal, {
@@ -45,12 +49,22 @@ it.each([
     global: {
       stubs: {
         BaseDialog: { template: '<div><slot /><slot name="footer" /></div>' },
-        Select: true, Icon: true, CompressionPanel: true
+        Icon: true, CompressionPanel: true
       }
     }
   })
   await wrapper.setProps({ show: true })
   await flushPromises()
+  if (manual) {
+    await wrapper.get('button.select-trigger').trigger('click')
+    await flushPromises()
+    const search = document.body.querySelector<HTMLInputElement>('.select-search-input')!
+    search.value = model
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    document.body.querySelector<HTMLElement>('.select-option')!.click()
+    await flushPromises()
+  }
 
   expect(wrapper.findAll('textarea')).toHaveLength(1)
   const textField = wrapper.find('[data-test="orange-test-prompt-field"]')

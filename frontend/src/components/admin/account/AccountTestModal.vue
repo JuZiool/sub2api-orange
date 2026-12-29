@@ -463,7 +463,7 @@ const supportsGeminiImageTest = computed(() => {
 })
 
 const supportsOpenAIImageTest = computed(() => {
-  // Orange 特有：避免生图别名使用已记忆的文本提示词，透传或无精确映射时仍按公开名判断。
+  // Orange 特有：避免生图别名使用已记忆的文本提示词，透传或无匹配映射时仍按公开名判断。
   const modelID = resolveOpenAITestPromptModel(props.account, selectedModelId.value).toLowerCase()
   if (!modelID.startsWith('gpt-image-')) return false
   return props.account?.platform === 'openai'
