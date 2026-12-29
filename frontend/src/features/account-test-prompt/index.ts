@@ -10,4 +10,5 @@
  */
 export { default as OrangeAccountTestPromptField } from '@/components/admin/account/OrangeAccountTestPromptField.vue'
 export { useOrangeAccountTestPromptModal } from './useAccountTestPromptModal'
+export { resolveOpenAITestPromptModel } from './resolveOpenAITestPromptModel'
 export type { OrangeAccountTestPromptEnv } from './useAccountTestPromptModal'

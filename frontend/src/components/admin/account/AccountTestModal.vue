@@ -387,7 +387,7 @@ import TextArea from '@/components/common/TextArea.vue'
 import { Icon } from '@/components/icons'
 import { useClipboard } from '@/composables/useClipboard'
 // Orange 特有：账号测试自定义提示词（输入组件 / 文本判定 / 超长拦截 / 发送文案）集中在 features/account-test-prompt；无该配置时行为与上游一致
-import { OrangeAccountTestPromptField, useOrangeAccountTestPromptModal } from '@/features/account-test-prompt'
+import { OrangeAccountTestPromptField, resolveOpenAITestPromptModel, useOrangeAccountTestPromptModal } from '@/features/account-test-prompt'
 import { buildApiUrl } from '@/api/client'
 import { ADMIN_UI_REQUEST_HEADER } from '@/api/adminUIRequest'
 import { adminAPI } from '@/api/admin'
@@ -463,7 +463,8 @@ const supportsGeminiImageTest = computed(() => {
 })
 
 const supportsOpenAIImageTest = computed(() => {
-  const modelID = selectedModelId.value.toLowerCase()
+  // Orange 特有：避免生图别名使用已记忆的文本提示词，透传或无精确映射时仍按公开名判断。
+  const modelID = resolveOpenAITestPromptModel(props.account, selectedModelId.value).toLowerCase()
   if (!modelID.startsWith('gpt-image-')) return false
   return props.account?.platform === 'openai'
 })
