@@ -108,7 +108,8 @@ func GetOrangeIQTestCapabilities(ctx context.Context, tests *AccountTestService,
 	switch {
 	case account.IsOpenAI() && (account.Type == AccountTypeOAuth || account.Type == AccountTypeAPIKey) && !account.IsOpenAIPersonalAccessToken() && !account.IsOpenAIAgentIdentity():
 		models := append([]openai.Model(nil), openai.DefaultModels...)
-		if mapping := account.GetModelMapping(); len(mapping) > 0 {
+		useMapping := !account.IsOpenAIPassthroughEnabled() || account.IsOpenAIPassthroughModelFilterEnabled()
+		if mapping := account.GetModelMapping(); useMapping && len(mapping) > 0 {
 			models = make([]openai.Model, 0, len(mapping))
 			for id := range mapping {
 				models = append(models, openai.Model{ID: id, DisplayName: id})
@@ -117,8 +118,8 @@ func GetOrangeIQTestCapabilities(ctx context.Context, tests *AccountTestService,
 		seen := make(map[string]struct{}, len(models))
 		for _, model := range models {
 			id := strings.TrimSpace(model.ID)
-			mapped := account.GetMappedModel(id)
-			if id == "" || IsGPTImageGenerationModel(mapped) || !account.IsModelSupported(id) {
+			mapped := orangeAccountTestModel(account, id)
+			if id == "" || strings.Contains(id, "*") || IsGPTImageGenerationModel(mapped) || !account.IsModelSupported(id) {
 				continue
 			}
 			if _, ok := seen[id]; ok {
@@ -216,7 +217,10 @@ func RunOrangeIQTest(parent context.Context, tests *AccountTestService, concurre
 	if !account.IsModelSupported(normalized.Model) {
 		return nil, errors.New("model is not supported by this account")
 	}
-	upstreamModel := account.GetMappedModel(normalized.Model)
+	upstreamModel := orangeAccountTestModel(account, normalized.Model)
+	if account.IsOpenAI() && IsGPTImageGenerationModel(upstreamModel) {
+		return nil, errors.New("IQ test requires a text model")
+	}
 	effort, err := OrangeIQNormalizeEffort(account.Platform, upstreamModel, normalized.ReasoningEffort)
 	if err != nil {
 		return nil, err

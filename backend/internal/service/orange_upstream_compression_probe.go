@@ -17,7 +17,7 @@ import (
 func (s *AccountTestService) orangeRunProbes(ctx context.Context, t orangeProbeTarget, in OrangeCompressionInput) ([]OrangeCompressionProbe, error) {
 	ctx, cancel := context.WithTimeout(ctx, 75*time.Second)
 	defer cancel()
-	model := t.account.GetMappedModel(in.Model)
+	model := orangeAccountTestModel(t.account, in.Model)
 	var payload map[string]any
 	switch in.Endpoint {
 	case "responses":
