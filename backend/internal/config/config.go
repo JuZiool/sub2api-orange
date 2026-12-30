@@ -1098,7 +1098,7 @@ type GatewayConfig struct {
 	OpenAIFirstOutputTimeoutMaxSwitches int `mapstructure:"openai_first_output_timeout_max_switches"`
 	// 请求体最大字节数，用于网关请求体大小限制
 	MaxBodySize int64 `mapstructure:"max_body_size"`
-	// Orange 特有：流式 Responses 大请求复用相同片段，默认关闭，保留原转发路径。
+	// Orange 特有：流式 Responses 大请求默认复用相同片段，显式关闭时保留原转发路径。
 	ResponsesBodySharing bool `mapstructure:"responses_body_sharing"`
 	// RequestBodyMemoryBudgetBytes bounds buffered ingress allocations per instance; 0 disables it.
 	// When unset in config and env it defaults to 1/4 of the memory limit (at least 1 GiB).
@@ -2715,7 +2715,7 @@ func setDefaults() {
 	viper.SetDefault("gateway.antigravity_gemini_omit_include_thoughts", false)
 	viper.SetDefault("gateway.antigravity_fallback_cooldown_minutes", 1)
 	viper.SetDefault("gateway.antigravity_extra_retries", 10)
-	viper.SetDefault("gateway.responses_body_sharing", false)
+	viper.SetDefault("gateway.responses_body_sharing", true)
 	viper.SetDefault("gateway.max_body_size", int64(256*1024*1024))
 	// Without explicit config or env, load() replaces this with a size derived
 	// from the memory limit (see autoRequestBodyMemoryBudget).

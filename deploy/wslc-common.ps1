@@ -110,7 +110,7 @@ function Get-OrangeAppEnvironment {
     $app['SERVER_PORT'] = '8080'
     $app['DATABASE_HOST'] = 'postgres'
     $app['REDIS_HOST'] = 'redis'
-    # Orange 特有：仅覆盖本次部署，未传时沿用 .env 或 config.yaml，二者均缺省则由后端关闭。
+    # Orange 特有：仅覆盖本次部署，未传时沿用 .env 或 config.yaml，二者均缺省则由后端默认开启。
     if ($null -ne $ResponsesBodySharing) {
         $app['GATEWAY_RESPONSES_BODY_SHARING'] = $ResponsesBodySharing.ToString().ToLowerInvariant()
     } elseif ([string]::IsNullOrEmpty($Environment['GATEWAY_RESPONSES_BODY_SHARING'])) {

@@ -54,6 +54,8 @@ try {
     Assert-Equal (& $sharingApp).GATEWAY_RESPONSES_BODY_SHARING '1' '未传共享参数时保留 .env'
     Assert-Equal (& $sharingApp -ResponsesBodySharing:$false).GATEWAY_RESPONSES_BODY_SHARING 'false' '显式关闭共享'
     Assert-Equal $sharingEnv.GATEWAY_RESPONSES_BODY_SHARING '1' '不改写现有配置'
+    $sharingEnv.GATEWAY_RESPONSES_BODY_SHARING = 'false'
+    Assert-Equal (& $sharingApp).GATEWAY_RESPONSES_BODY_SHARING 'false' '默认开启不覆盖 .env 显式关闭'
     $sharingEnv.GATEWAY_RESPONSES_BODY_SHARING = ''
     Assert-Equal (& $sharingApp).ContainsKey('GATEWAY_RESPONSES_BODY_SHARING') $false '空配置不覆盖 YAML'
     Assert-Equal (& $sharingApp -ResponsesBodySharing).GATEWAY_RESPONSES_BODY_SHARING 'true' '本次部署开启共享'
