@@ -89,7 +89,7 @@ function Resolve-OrangeComposeValue {
 }
 
 function Get-OrangeAppEnvironment {
-    param([string]$ComposePath, [hashtable]$Environment)
+    param([string]$ComposePath, [hashtable]$Environment, [Nullable[bool]]$ResponsesBodySharing)
     $app = @{}
     $inService = $false
     $inEnvironment = $false
@@ -110,6 +110,12 @@ function Get-OrangeAppEnvironment {
     $app['SERVER_PORT'] = '8080'
     $app['DATABASE_HOST'] = 'postgres'
     $app['REDIS_HOST'] = 'redis'
+    # Orange 特有：仅覆盖本次部署，未传时沿用 .env 或 config.yaml，二者均缺省则由后端关闭。
+    if ($null -ne $ResponsesBodySharing) {
+        $app['GATEWAY_RESPONSES_BODY_SHARING'] = $ResponsesBodySharing.ToString().ToLowerInvariant()
+    } elseif ([string]::IsNullOrEmpty($Environment['GATEWAY_RESPONSES_BODY_SHARING'])) {
+        $app.Remove('GATEWAY_RESPONSES_BODY_SHARING')
+    }
     # 不以空值覆盖现有 config.yaml 中的密钥。
     foreach ($key in @('JWT_SECRET','TOTP_ENCRYPTION_KEY')) {
         if ([string]::IsNullOrEmpty([string]$app[$key])) { $app.Remove($key) }

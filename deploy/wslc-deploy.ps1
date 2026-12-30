@@ -7,7 +7,8 @@ param(
     [string]$Image,
     [switch]$Build,
     [switch]$Follow,
-    [ValidateRange(10,1800)][int]$TimeoutSeconds = 180
+    [ValidateRange(10,1800)][int]$TimeoutSeconds = 180,
+    [switch]$ResponsesBodySharing
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'wslc-common.ps1')
@@ -83,7 +84,8 @@ try {
         throw '现有 PostgreSQL 数据不是版本 18，拒绝启动不匹配的数据库镜像。'
     }
     $envValues = Read-OrangeEnv -Path (Join-Path $deployDir '.env')
-    $appEnv = Get-OrangeAppEnvironment -ComposePath (Join-Path $deployDir 'docker-compose.local.yml') -Environment $envValues
+    # Orange 特有：未传开关为 null，和显式 -ResponsesBodySharing:$false 区分。
+    $appEnv = Get-OrangeAppEnvironment -ComposePath (Join-Path $deployDir 'docker-compose.local.yml') -Environment $envValues -ResponsesBodySharing $PSBoundParameters['ResponsesBodySharing']
     $pgEnv = @{
         POSTGRES_USER=$appEnv.DATABASE_USER; POSTGRES_PASSWORD=$appEnv.DATABASE_PASSWORD
         POSTGRES_DB=$appEnv.DATABASE_DBNAME; PGDATA='/var/lib/postgresql/data'; TZ=$appEnv.TZ

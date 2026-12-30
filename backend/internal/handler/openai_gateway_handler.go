@@ -1129,6 +1129,8 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				defer workingLease.ReleaseAll()
 				forwardCtx = openaivideo.WithWorkingLease(forwardCtx, workingLease)
 			}
+			// Orange 特有：仅借用当次换号基准，未启用共享时沿用原上下文。
+			forwardCtx = service.OrangeWithResponsesBase(forwardCtx, h.cfg, account, reqStream && !videoRead, forwardBody)
 			defer service.OrangeTrackForward(c, account.ID, reqStream)() // Orange 特有：本机在途计数，非流式不采集明细。
 			return h.gatewayService.Forward(forwardCtx, c, account, attemptBody)
 		}()

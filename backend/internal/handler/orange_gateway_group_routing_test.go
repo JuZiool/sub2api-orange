@@ -129,6 +129,7 @@ func TestOrangeGroupChainResponses(t *testing.T) {
 		statuses                    []int
 		expected                    []int64
 		subscription, mapping       bool
+		sharedStream                bool
 		missing, limited, exhausted int64
 		httpStatus                  int
 		endpoint                    string
@@ -155,11 +156,13 @@ func TestOrangeGroupChainResponses(t *testing.T) {
 		{name: "skip denied RPM", allowed: "111", accounts: "011", limited: 2, expected: []int64{3}},
 		{name: "remap after empty group", allowed: "11", accounts: "01", mapping: true, expected: []int64{2}},
 		{name: "remap after failure", allowed: "11", accounts: "11", mapping: true, statuses: []int{503}, expected: []int64{1, 2}},
+		{name: "shared stream remaps and bills fallback after 503", allowed: "11", accounts: "11", mapping: true, subscription: true, sharedStream: true, statuses: []int{503}, expected: []int64{1, 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service.InvalidateOrangeGroupChainCache(orangeRouteKeyID)
 			t.Cleanup(func() { service.InvalidateOrangeGroupChainCache(orangeRouteKeyID) })
 			cfg := &config.Config{RunMode: config.RunModeStandard}
+			cfg.Gateway.ResponsesBodySharing = tc.sharedStream
 			groups := make([]*service.Group, len(tc.allowed))
 			accounts := &orangeRouteAccounts{grokCredentialHandlerRepo: &grokCredentialHandlerRepo{}}
 			for i := range groups {
@@ -190,7 +193,7 @@ func TestOrangeGroupChainResponses(t *testing.T) {
 				answers = append(answers, resp)
 			}
 			success := astra200()
-			if tc.endpoint == "/v1/chat/completions" || tc.endpoint == "/v1/messages" {
+			if tc.sharedStream || tc.endpoint == "/v1/chat/completions" || tc.endpoint == "/v1/messages" {
 				success = openAIResponsesSSEOKResponse("gpt-5.4")
 			}
 			upstream := newAstraProCapturedUpstream(append(answers, success)...)
@@ -217,6 +220,7 @@ func TestOrangeGroupChainResponses(t *testing.T) {
 			engine := gin.New()
 			path, handler := tc.endpoint, h.Responses
 			body := `{"model":"gpt-5.1","input":"hello","stream":false}`
+			var sharedInput string
 			switch path {
 			case "/v1/chat/completions", "/v1/messages":
 				handler = h.ChatCompletions
@@ -226,6 +230,11 @@ func TestOrangeGroupChainResponses(t *testing.T) {
 				body = `{"model":"gpt-5.1","messages":[{"role":"user","content":"hello"}],"max_tokens":40,"stream":false}`
 			default:
 				path = "/v1/responses"
+				if tc.sharedStream {
+					// 无工具时，账号转发会删掉 parallel_tool_calls，产生与渠道基准不同的 >512 KiB 转发体。
+					sharedInput = strings.Repeat("orange-context-", 40<<10) + "end"
+					body = `{"model":"gpt-5.1","stream":true,"parallel_tool_calls":true,"input":"` + sharedInput + `"}`
+				}
 			}
 			engine.POST(path, gin.HandlerFunc(middleware.NewAPIKeyAuthMiddleware(keys, subs, cfg)), middleware.GroupModelAllowlist(), handler)
 			rec := httptest.NewRecorder()
@@ -252,6 +261,16 @@ func TestOrangeGroupChainResponses(t *testing.T) {
 			if tc.mapping {
 				require.Equal(t, "gpt-5.4", gjson.GetBytes(bodies[len(bodies)-1], "model").String())
 			}
+			if tc.sharedStream {
+				require.Equal(t, "gpt-5.2", gjson.GetBytes(bodies[0], "model").String())
+				for i, sent := range bodies {
+					require.True(t, gjson.ValidBytes(sent))
+					require.True(t, gjson.GetBytes(sent, "stream").Bool())
+					require.False(t, gjson.GetBytes(sent, "parallel_tool_calls").Exists())
+					require.True(t, gjson.GetBytes(sent, "input").String() == sharedInput, "attempt %d changed input", i+1)
+				}
+				require.Contains(t, rec.Body.String(), "response.completed")
+			}
 			if len(tc.expected) <= len(tc.statuses) {
 				require.GreaterOrEqual(t, rec.Code, 400)
 				return
@@ -267,6 +286,14 @@ func TestOrangeGroupChainResponses(t *testing.T) {
 					require.Equal(t, int64(2), *log.GroupID)
 					require.Equal(t, int64(102), *log.SubscriptionID)
 					require.Equal(t, 2.0, log.RateMultiplier)
+					if tc.sharedStream {
+						require.Equal(t, service.HashUsageRequestPayload([]byte(body)), charges.commands[0].RequestPayloadHash)
+						require.Equal(t, int64(2), log.AccountID)
+						require.True(t, log.Stream)
+						require.NotNil(t, log.FirstTokenMs)
+						require.Equal(t, 5, log.InputTokens)
+						require.Equal(t, 3, log.OutputTokens)
+					}
 					if tc.mapping {
 						require.NotNil(t, log.ChannelID)
 						require.Equal(t, int64(2), *log.ChannelID)

@@ -552,6 +552,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			// 链完成，错误信封已是 OpenAI Responses 风格，不再二次包装。
 			// promptCacheKey 由链内从 body 派生（与 OpenAI handler Responses 路径一致）。
 			setOpenAIClientTransportHTTP(c)
+			attemptCtx = service.OrangeWithResponsesBase(attemptCtx, h.cfg, account, reqStream, body) // Orange 特有：未启用共享时不改变委派请求。
 			openAIResult, delegateErr := h.openAIGatewayService.Forward(attemptCtx, c, account, forwardBody)
 			delegated = true
 			delegatedResult = openAIResult

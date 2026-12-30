@@ -45,6 +45,18 @@ try {
     Assert-Equal $app.ContainsKey('TOTP_ENCRYPTION_KEY') $false '空密钥不覆盖旧配置'
     Assert-Equal $app.AUTO_SETUP 'false' '禁止重新初始化'
     Assert-Equal $app.ADMIN_EMAIL '' '缺省邮箱交由后端生成，不使用固定默认值'
+    Assert-Equal $app.ContainsKey('GATEWAY_RESPONSES_BODY_SHARING') $false '未配置共享时沿用 YAML 或后端默认值'
+    $sharingEnv = @{POSTGRES_PASSWORD='test-password'; GATEWAY_RESPONSES_BODY_SHARING='1'}
+    $sharingApp = {
+        param([switch]$ResponsesBodySharing)
+        Get-OrangeAppEnvironment (Join-Path $PSScriptRoot '../docker-compose.local.yml') $sharingEnv -ResponsesBodySharing $PSBoundParameters['ResponsesBodySharing']
+    }
+    Assert-Equal (& $sharingApp).GATEWAY_RESPONSES_BODY_SHARING '1' '未传共享参数时保留 .env'
+    Assert-Equal (& $sharingApp -ResponsesBodySharing:$false).GATEWAY_RESPONSES_BODY_SHARING 'false' '显式关闭共享'
+    Assert-Equal $sharingEnv.GATEWAY_RESPONSES_BODY_SHARING '1' '不改写现有配置'
+    $sharingEnv.GATEWAY_RESPONSES_BODY_SHARING = ''
+    Assert-Equal (& $sharingApp).ContainsKey('GATEWAY_RESPONSES_BODY_SHARING') $false '空配置不覆盖 YAML'
+    Assert-Equal (& $sharingApp -ResponsesBodySharing).GATEWAY_RESPONSES_BODY_SHARING 'true' '本次部署开启共享'
     $configuredAdmin = Get-OrangeAppEnvironment -ComposePath (Join-Path $PSScriptRoot '../docker-compose.local.yml') -Environment @{
         POSTGRES_PASSWORD='test-password'; ADMIN_EMAIL='existing@example.com'; ADMIN_PASSWORD='existing-password'
     }
