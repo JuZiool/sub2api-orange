@@ -5,6 +5,10 @@
  * 避免与上游常见顶层键（`nav` / `dashboard` / `admin` 等）碰撞后静默覆盖。
  */
 export default {
+  orangeAccountColumns: {
+    account: 'Account info', scheduling: 'Scheduling', sort: 'Sort scheduling settings',
+    asc: '{field} · Ascending', desc: '{field} · Descending'
+  },
   orangeCanvas: {
     title: 'Infinite Canvas', settingHint: 'Show the canvas in the user menu. Standard API key billing applies.',
     back: 'Dashboard', library: 'Projects', keys: 'Manage keys', key: 'API key', model: 'Image model', refresh: 'Refresh',

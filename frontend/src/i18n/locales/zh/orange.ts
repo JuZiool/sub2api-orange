@@ -5,6 +5,10 @@
  * 避免与上游常见顶层键（`nav` / `dashboard` / `admin` 等）碰撞后静默覆盖。
  */
 export default {
+  orangeAccountColumns: {
+    account: '账号信息', scheduling: '调度配置', sort: '调度配置排序',
+    asc: '{field} · 升序', desc: '{field} · 降序'
+  },
   orangeCanvas: {
     title: '无限画布', settingHint: '在用户菜单开放无限画布，使用本人密钥按原网关计费。',
     back: '返回控制台', library: '画布库', keys: '管理密钥', key: '密钥', model: '生图模型', refresh: '刷新',

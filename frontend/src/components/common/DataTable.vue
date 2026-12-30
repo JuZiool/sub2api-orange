@@ -121,7 +121,7 @@
             v-for="(column, index) in columns"
             :key="column.key"
             scope="col"
-            :aria-sort="column.sortable ? getColumnAriaSort(column.key) : undefined"
+            :aria-sort="getColumnAriaSort(column)"
             :class="[
               'sticky-header-cell py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-dark-400',
               getAdaptivePaddingClass(),
@@ -137,6 +137,7 @@
                 :column="column"
                 :sort-key="sortKey"
                 :sort-order="sortOrder"
+                :sort="handleSort"
               >
                 <span>{{ column.label }}</span>
               </slot>
@@ -498,9 +499,11 @@ const collator = new Intl.Collator(undefined, {
   sensitivity: 'base'
 })
 
+// Orange 特有：表头插槽可按可见子项和指定方向排序；普通列仍按原键点击切换。
+const allFields = computed(() => props.columns.flatMap(col => col.subColumns ? [col, ...col.subColumns] : col))
 const getSortableKeys = () => {
   const keys = new Set<string>()
-  for (const col of props.columns) {
+  for (const col of allFields.value) {
     if (col.sortable) keys.add(col.key)
   }
   return keys
@@ -561,8 +564,8 @@ const getSortIndicatorClass = (key: string, order: 'asc' | 'desc') => {
     : 'text-gray-300 transition-colors dark:text-dark-500'
 }
 
-const getColumnAriaSort = (key: string) => {
-  if (sortKey.value !== key) return 'none'
+const getColumnAriaSort = ({ key, sortable, subColumns }: Column) => {
+  if (key !== sortKey.value && !subColumns?.some(c => c.key === sortKey.value)) return sortable ? 'none' : undefined
   return sortOrder.value === 'asc' ? 'ascending' : 'descending'
 }
 
@@ -636,7 +639,7 @@ const resolveRowKey = (row: any, index: number) => resolveStableRowKey(row) ?? i
 
 const dataColumns = computed(() => props.columns.filter((column) => column.key !== 'actions'))
 const columnsSignature = computed(() =>
-  props.columns.map((column) => `${column.key}:${column.sortable ? '1' : '0'}`).join('|')
+  allFields.value.map((column) => `${column.key}:${column.sortable ? '1' : '0'}`).join('|')
 )
 
 watch(
@@ -668,11 +671,8 @@ watch(actionsExpanded, async () => {
   checkScrollable()
 })
 
-const handleSort = (key: string) => {
-  let newOrder: 'asc' | 'desc' = 'asc'
-  if (sortKey.value === key) {
-    newOrder = sortOrder.value === 'asc' ? 'desc' : 'asc'
-  }
+const handleSort = (key: string, order?: 'asc' | 'desc') => {
+  const newOrder = order ?? (sortKey.value === key && sortOrder.value === 'asc' ? 'desc' : 'asc')
 
   if (props.serverSideSort) {
     // Server-side sort mode: emit event and update internal state for UI feedback
