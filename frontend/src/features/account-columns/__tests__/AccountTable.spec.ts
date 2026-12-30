@@ -58,6 +58,7 @@ describe('Orange account table', () => {
     const cells = wrapper.findAll('tbody td')
     expect(cells[1].classes()).toContain('sticky-col-left-second')
     expect(cells[1].text()).toBe('Demoopenai')
+    expect(cells[3].text()).toMatch(/schedulable.*capacity.*priority/s)
     expect(cells[3].text()).toContain('$50.00')
     expect(cells[3].text()).toContain('$150.00')
     expect(cells[3].text()).toContain('$350.00')
@@ -118,6 +119,7 @@ describe('Orange account table', () => {
   it('renders each field once on mobile and forwards the underlying virtualizer and rows for swipe selection', async () => {
     const wrapper = render(false)
     expect(wrapper.get('[data-field=name]').text()).toContain('Demoopenai')
+    expect(wrapper.get('[data-field=scheduling]').text()).toMatch(/schedulable.*capacity.*priority/s)
     expect(wrapper.get('[data-field=scheduling]').findAll('[role=switch]')).toHaveLength(1)
     expect(wrapper.findAllComponents(AccountPriorityCell)).toHaveLength(1)
     expect(wrapper.find('[data-field=platform_type], [data-field=priority], [data-field=capacity]').exists()).toBe(false)

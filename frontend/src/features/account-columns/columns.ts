@@ -1,13 +1,13 @@
 import { watch } from 'vue'
 import type { Column } from '@/components/common/types'
 
-const schedulingFields = new Set(['capacity', 'schedulable', 'priority'])
+const schedulingFields = new Set(['schedulable', 'capacity', 'priority'])
 
 // Orange 特有：只组合已通过页面显隐设置的字段，不改变原始列定义和存储键。
 export function accountColumns(visible: Column[], t: (key: string) => string) {
   const fields = new Map(visible.map(column => [column.key, column]))
   const platform = fields.get('platform_type')
-  const scheduling = visible.filter(column => schedulingFields.has(column.key))
+  const scheduling = [...schedulingFields].map(key => fields.get(key)).filter(field => field !== undefined)
   const columns: Column[] = []
   const anchor = fields.has('id') ? 'id' : 'name'
   for (const column of visible) {
