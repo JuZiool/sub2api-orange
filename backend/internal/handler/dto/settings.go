@@ -17,6 +17,8 @@ type CustomMenuItem struct {
 	Visibility     string `json:"visibility"` // "user" or "admin"
 	SortOrder      int    `json:"sort_order"`
 	HideOpenButton bool   `json:"hide_open_button,omitempty"`
+	// Orange 特有：未开启购买引导时沿用原菜单展示方式。
+	OrangePurchaseGuide bool `json:"orange_purchase_guide,omitempty"`
 }
 
 // CustomEndpoint represents an admin-configured API endpoint for quick copy.

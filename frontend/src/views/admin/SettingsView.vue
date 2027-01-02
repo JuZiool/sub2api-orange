@@ -6890,7 +6890,9 @@
                     />
                   </div>
 
-                  <label class="flex items-center gap-2 sm:col-span-2">
+                  <!-- Orange 特有：仅购买菜单替换内嵌页，关闭时保留原按钮选项。 -->
+                  <OrangePurchaseToggle v-if="!item.url?.startsWith('md:')" v-model="item.orange_purchase_guide" />
+                  <label v-if="!item.orange_purchase_guide || item.url?.startsWith('md:')" class="flex items-center gap-2 sm:col-span-2">
                     <input
                       v-model="item.hide_open_button"
                       type="checkbox"
@@ -9023,6 +9025,7 @@ import ImageUpload from "@/components/common/ImageUpload.vue";
 import BackupSettings from "@/views/admin/BackupView.vue";
 import EmailTemplateEditor from "@/views/admin/settings/EmailTemplateEditor.vue";
 import OrangeFeatureToggles from "@/views/admin/settings/OrangeFeatureToggles.vue";
+import OrangePurchaseToggle from "@/features/purchase-guide/OrangePurchaseToggle.vue";
 import RechargeBonusTierEditor from "@/components/admin/settings/RechargeBonusTierEditor.vue";
 import {
   normalizeRechargeBonusMode,
@@ -9851,6 +9854,7 @@ const form = reactive<SettingsForm>({
     visibility: "user" | "admin";
     sort_order: number;
     hide_open_button?: boolean;
+    orange_purchase_guide?: boolean; // Orange 特有：默认关闭。
   }>,
   custom_endpoints: [] as Array<{
     name: string;

@@ -1,6 +1,11 @@
 <template>
   <AppLayout>
-    <div class="custom-page-layout">
+    <!-- Orange 特有：购买引导不生成带令牌的内嵌链接，未开启时沿用原页面。 -->
+    <OrangePurchaseGuide
+      v-if="!loading && menuItem?.orange_purchase_guide && !isMarkdownMode"
+      :label="menuItem.label" :url="menuItem.url"
+    />
+    <div v-else class="custom-page-layout">
       <div class="card flex-1 min-h-0 overflow-hidden">
         <div v-if="loading" class="flex h-full items-center justify-center py-12">
           <div
@@ -134,6 +139,7 @@ import { useAppStore } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import OrangePurchaseGuide from '@/features/purchase-guide/OrangePurchaseGuide.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { buildApiUrl } from '@/api/client'
 import { buildEmbeddedUrl, detectTheme } from '@/utils/embedded-url'

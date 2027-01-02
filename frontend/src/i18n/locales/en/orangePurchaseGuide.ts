@@ -1,0 +1,18 @@
+export default {
+  enable: 'Show credit purchase guide',
+  hint: 'Show the account balance and redemption link. The purchase button opens the URL above in a new tab.',
+  balance: 'Current balance',
+  title: 'Buy account credits',
+  description: 'Buy credits in the store, then copy the code from your order and return here to redeem it.',
+  buy: 'Buy credits',
+  redeem: 'Have a code? Redeem now',
+  unavailable: 'The store link is unavailable. Please contact your administrator.',
+  simpleMode: 'Purchasing and redeeming credits is unavailable in simple mode.',
+  steps: 'How to buy credits',
+  choose: 'Choose an amount',
+  chooseHint: 'Select your credits and pay in the store.',
+  copy: 'Get your code',
+  copyHint: 'Copy the code from your order.',
+  apply: 'Redeem your code',
+  applyHint: 'Return here to add credits to your balance.',
+}

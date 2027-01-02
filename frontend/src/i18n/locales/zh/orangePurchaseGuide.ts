@@ -1,0 +1,18 @@
+export default {
+  enable: '使用额度购买引导页',
+  hint: '展示账户余额和兑换入口。用户点击购买后，在新标签页打开上方网址。',
+  balance: '当前账户余额',
+  title: '购买账户额度',
+  description: '前往发卡网购买额度，购买完成后，复制兑换码并返回本站兑换。',
+  buy: '前往购买额度',
+  redeem: '已有兑换码，立即兑换',
+  unavailable: '购买链接暂不可用，请联系管理员。',
+  simpleMode: '简易模式下无法购买和兑换额度。',
+  steps: '购买流程',
+  choose: '选择额度',
+  chooseHint: '选择所需额度并完成支付',
+  copy: '获取兑换码',
+  copyHint: '从订单中复制兑换码',
+  apply: '兑换到账',
+  applyHint: '返回本站兑换到账户余额',
+}

@@ -192,6 +192,7 @@ export interface CustomMenuItem {
   url: string
   page_slug?: string
   hide_open_button?: boolean
+  orange_purchase_guide?: boolean // Orange 特有：缺省沿用原菜单展示方式。
   visibility: 'user' | 'admin'
   sort_order: number
 }
