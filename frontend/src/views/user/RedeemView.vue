@@ -2,7 +2,8 @@
   <AppLayout>
     <div class="mx-auto max-w-2xl space-y-6">
       <!-- Current Balance Card -->
-      <div class="card overflow-hidden">
+      <!-- Orange 特有：红包入口按卡片宽度定位，未开放且无历史时不占位。 -->
+      <div class="card relative overflow-hidden [container-type:inline-size]">
         <div class="bg-gradient-to-br from-primary-500 to-primary-600 px-6 py-8 text-center">
           <div
             class="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm"
@@ -16,11 +17,9 @@
           <p class="mt-2 text-sm text-primary-100">
             {{ t('redeem.concurrency') }}: {{ user?.concurrency || 0 }} {{ t('redeem.requests') }}
           </p>
+          <UserPackets @changed="fetchHistory(1)" />
         </div>
       </div>
-
-      <!-- Orange 特有：未开放且无发包历史时不展示入口。 -->
-      <UserPackets @changed="fetchHistory(1)" />
 
       <!-- Redeem Form -->
       <div class="card">

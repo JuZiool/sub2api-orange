@@ -1,9 +1,11 @@
 <template>
-  <div v-if="limits?.enabled || limits?.has_history || pending || loadFailed" class="flex flex-wrap justify-center gap-3">
-    <button v-if="limits?.enabled || pending" type="button" class="btn btn-primary" @click="openSend">
-      <Icon name="gift" size="md" class="mr-2" />{{ t('orangePacket.send') }}
+  <div v-if="limits?.enabled || limits?.has_history || pending || loadFailed" class="packet-actions flex flex-wrap justify-end gap-2">
+    <button v-if="limits?.enabled || pending" type="button" class="btn btn-sm min-h-9 gap-1.5 bg-white px-2.5 text-primary-700 shadow-sm hover:bg-primary-50" @click="openSend">
+      <Icon name="gift" size="sm" />{{ t('orangePacket.send') }}
     </button>
-    <button type="button" class="btn btn-secondary" @click="openMine">{{ t('orangePacket.mine') }}</button>
+    <button type="button" class="btn btn-sm min-h-9 border border-white/50 bg-white/10 px-2.5 text-white hover:bg-white/20" @click="openMine">
+      {{ t('orangePacket.mine') }}
+    </button>
     <BaseDialog :show="dialog === 'mine'" :title="t('orangePacket.mine')" @close="dialog = ''">
       <PacketRecords v-if="dialog === 'mine'" />
     </BaseDialog>
@@ -178,3 +180,18 @@ async function submit() {
   }
 }
 </script>
+
+<style scoped>
+.packet-actions {
+  margin: 1rem -0.5rem -1rem;
+}
+
+@container (min-width: 40rem) {
+  .packet-actions {
+    position: absolute;
+    right: 1rem;
+    bottom: 1rem;
+    margin: 0;
+  }
+}
+</style>
